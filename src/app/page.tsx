@@ -1,84 +1,11 @@
+'use client';
+
+import { useEffect, useState } from 'react';
 
 import IntroductionLivre from './components/IntroductionLivre';
-
-/* =====================================================
-   DONNÉES DES HISTOIRES
-===================================================== */
-
-const histoires = [
-  {
-    titre: "Les étoiles de minuit",
-    genre: "Romance · Contemporain",
-    description: "Certaines rencontres changent le cours d'une vie.",
-    couverture: "nuit",
-    symbole: "✦",
-    statut: "À découvrir",
-    categorie: "Romance",
-  },
-  {
-    titre: "Le royaume oublié",
-    genre: "Fantasy · Aventure",
-    description: "Un royaume disparu. Un secret à retrouver.",
-    couverture: "royaume",
-    symbole: "♜",
-    statut: "Nouveau",
-    categorie: "Fantasy",
-  },
-  {
-    titre: "Dernier chapitre",
-    genre: "Mystère · Thriller",
-    description: "Chaque indice vous rapproche de la vérité.",
-    couverture: "mystere",
-    symbole: "⌕",
-    statut: "À découvrir",
-    categorie: "Mystère",
-  },
-  {
-    titre: "Au-delà des étoiles",
-    genre: "Science-fiction",
-    description: "Une mission qui pourrait changer l'humanité.",
-    couverture: "espace",
-    symbole: "☄",
-    statut: "À découvrir",
-    categorie: "Science-fiction",
-  },
-  {
-    titre: "Le prix du trône",
-    genre: "Fantasy · Politique",
-    description: "Dans ce royaume, chaque alliance a un prix.",
-    couverture: "trone",
-    symbole: "♛",
-    statut: "Populaire",
-    categorie: "Fantasy",
-  },
-  {
-    titre: "Nos chemins",
-    genre: "Romance · Drame",
-    description: "Deux vies. Une rencontre. Des choix.",
-    couverture: "romance",
-    symbole: "♡",
-    statut: "À découvrir",
-    categorie: "Romance",
-  },
-  {
-    titre: "L'ombre du passé",
-    genre: "Mystère · Psychologique",
-    description: "Le passé n'a jamais vraiment disparu.",
-    couverture: "ombre",
-    symbole: "◈",
-    statut: "Populaire",
-    categorie: "Mystère",
-  },
-  {
-    titre: "Nouvelle génération",
-    genre: "Action · Aventure",
-    description: "Le monde attend ses prochains héros.",
-    couverture: "action",
-    symbole: "⚡",
-    statut: "Nouveau",
-    categorie: "Action",
-  },
-];
+import Entete from './components/Entete';
+import { histoires } from './data/histoires';
+import { calculerRecommandation } from './data/recommandation';
 
 /* =====================================================
    LOGO PAGE BLANCHE
@@ -216,23 +143,69 @@ function BanderoleHistoires({
 ===================================================== */
 
 export default function PageAccueil() {
-  const romance = histoires.filter(
-    (histoire) => histoire.categorie === "Romance"
-  );
 
-  const fantasy = histoires.filter(
-    (histoire) => histoire.categorie === "Fantasy"
-  );
+    const [histoiresRecommandees, setHistoiresRecommandees] =
+    useState<typeof histoires>([]);
+    useEffect(() => {
+      function chargerRecommandations() {
+        try {
+          const reponsesSauvegardees = window.localStorage.getItem(
+            'page-blanche-reponses-decouverte'
+          );
 
-  const mystere = histoires.filter(
-    (histoire) => histoire.categorie === "Mystère"
-  );
+          if (!reponsesSauvegardees) {
+            setHistoiresRecommandees([]);
+            return;
+          }
 
-  const aventure = histoires.filter(
-    (histoire) =>
-      histoire.categorie === "Action" ||
-      histoire.categorie === "Science-fiction"
-  );
+          const reponses = JSON.parse(reponsesSauvegardees);
+
+          // Vérifier qu'au moins une réponse existe réellement.
+          const aDesReponses = Object.values(reponses).some((valeur) =>
+            Array.isArray(valeur)
+              ? valeur.length > 0
+              : typeof valeur === 'string' && valeur.trim().length > 0
+          );
+
+          if (!aDesReponses) {
+            setHistoiresRecommandees([]);
+            return;
+          }
+
+          const resultat = calculerRecommandation(reponses);
+
+          setHistoiresRecommandees(resultat.histoires);
+        } catch (erreur) {
+          console.error(
+            'Impossible de charger les recommandations :',
+            erreur
+          );
+
+          setHistoiresRecommandees([]);
+        }
+      }
+
+      // Chargement initial
+      chargerRecommandations();
+
+      // Mise à jour après le questionnaire
+      window.addEventListener(
+        'page-blanche-reponses-decouverte-modifiees',
+        chargerRecommandations
+      );
+
+      // Mise à jour si les données changent dans un autre onglet
+      window.addEventListener('storage', chargerRecommandations);
+
+      return () => {
+        window.removeEventListener(
+          'page-blanche-reponses-decouverte-modifiees',
+          chargerRecommandations
+        );
+
+        window.removeEventListener('storage', chargerRecommandations);
+      };
+    }, []);
 
   return (
     <main className="page-accueil plateforme-accueil">
@@ -240,122 +213,10 @@ export default function PageAccueil() {
       {/* INTRODUCTION DU LIVRE */}
       <IntroductionLivre />
 
-
-    {/* NAVIGATION LATÉRALE */}
-    <aside className="barre-laterale">
-    <a
-        href="/"
-        className="symbole-lateral"
-        title="Page Blanche"
-    >
-        <svg
-        viewBox="0 0 64 52"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        aria-label="Livre ouvert"
-        >
-        <path
-            d="M32 13C23 5 12 6 4 9V42C14 39 24 40 32 47C40 40 50 39 60 42V9C52 6 41 5 32 13Z"
-            stroke="currentColor"
-            strokeWidth="2.5"
-        />
-        <path
-            d="M32 13V47M10 18L26 21M10 26L26 29M38 21L54 18M38 29L54 26"
-            stroke="currentColor"
-            strokeWidth="2"
-        />
-        </svg>
-    </a>
-
-    <nav className="liens-lateraux" aria-label="Navigation principale">
-
-        <a
-        href="/"
-        className="lien-lateral actif"
-        title="Accueil"
-        >
-        <span>⌂</span>
-        </a>
-
-        <a
-        href="/explorer"
-        className="lien-lateral"
-        title="Explorer"
-        >
-        <span>⌕</span>
-        </a>
-
-        <a
-        href="/mes-histoires"
-        className="lien-lateral"
-        title="Mes histoires"
-        >
-        <span>▤</span>
-        </a>
-
-        <a
-        href="/creation"
-        className="lien-lateral"
-        title="Créer une histoire"
-        >
-        <span>＋</span>
-        </a>
-
-        <a
-        href="/communaute"
-        className="lien-lateral"
-        title="Communauté"
-        >
-        <span>♧</span>
-        </a>
-
-        <a
-        href="/bibliotheque"
-        className="lien-lateral"
-        title="Bibliothèque"
-        >
-        <span>♡</span>
-        </a>
-
-    </nav>
-
-    <a
-        href="/parametres"
-        className="lien-lateral"
-        title="Paramètres"
-    >
-        <span>⚙</span>
-    </a>
-    </aside>
-
-
   
     {/* HEADER */}
-    <header className="entete plateforme-entete">
-    <LogoPageBlanche />
 
-    <nav className="navigation">
-        <a href="/" className="navigation-actuelle">
-        Accueil
-        </a>
-
-        <a href="/explorer">
-        Explorer
-        </a>
-
-        <a href="/mes-histoires">
-        Mes histoires
-        </a>
-
-        <a href="/communaute">
-        Communauté
-        </a>
-    </nav>
-
-    <a href="/" className="bouton-connexion">
-        Mon espace <span>↗</span>
-    </a>
-    </header>
+      <Entete />
 
 
       {/* HERO */}
@@ -377,16 +238,6 @@ export default function PageAccueil() {
             Explorez des univers, incarnez vos personnages
             et laissez vos choix écrire la suite.
           </p>
-
-        <div className="plateforme-hero-actions">
-        <a href="/explorer" className="bouton-principal">
-            Explorer les histoires <span>→</span>
-        </a>
-
-        <a href="/creation" className="plateforme-lien-creation">
-            Créer une histoire
-        </a>
-        </div>
 
 
         </div>
@@ -421,6 +272,51 @@ export default function PageAccueil() {
 
       {/* CONTENU PRINCIPAL */}
       <div className="plateforme-catalogue" id="explorer">
+
+      {/* L'HISTOIRE DE PAGE BLANCHE */}
+<section className="plateforme-histoire-projet">
+  <div className="plateforme-histoire-projet-decoration">
+    <span>✧</span>
+    <span>♡</span>
+    <span>✦</span>
+  </div>
+
+  <div className="plateforme-histoire-projet-contenu">
+    <span className="plateforme-label-section">
+      AUX ORIGINES DE PAGE BLANCHE
+    </span>
+
+    <h2>
+      Bon, et si on te racontait comment tout a commencé ?
+    </h2>
+
+    <p>
+      À la base, on est deux amies qui adorent les histoires.
+      Tu sais, celles qui te font rire, qui te tiennent éveillé·e
+      jusqu'à pas d'heure et dont tu n'as pas envie de quitter les personnages.
+    </p>
+
+    <p>
+      Et puis, on s'est posé une question : pourquoi se contenter
+      de suivre une histoire quand on pourrait aussi y prendre part ?
+      Faire ses propres choix, rencontrer d'autres personnages,
+      vivre des aventures et découvrir ce qui se passe quand chacun
+      décide de prendre un chemin différent…
+    </p>
+
+    <p>
+      C'est comme ça qu'est née Page Blanche. On avait envie de créer
+      un endroit où les histoires ne se lisent pas seulement :
+      elles se vivent, elles se partagent et elles s'écrivent aussi avec toi.
+    </p>
+
+    <a href="/explorer" className="plateforme-lien-creation">
+      Découvrir nos histoires <span>→</span>
+    </a>
+  </div>
+</section>
+      
+
 
         {/* REPRENDRE */}
         <section
@@ -472,8 +368,8 @@ export default function PageAccueil() {
                 <h3>Les étoiles de minuit</h3>
 
                 <p>Votre aventure attend la suite.</p>
-                <a href="/mes-histoires" className="plateforme-lire">
-                Reprendre <span>→</span>
+                <a href="/bibliotheque" className="plateforme-lire">
+                  Reprendre <span>→</span>
                 </a>
               </div>
             </article>
@@ -489,98 +385,109 @@ export default function PageAccueil() {
           </div>
         </section>
 
-        
-        {/* NOUVEAUTÉS */}
-        <BanderoleHistoires
-        titre="À découvrir"
-        description="De nouvelles histoires pour vous inspirer."
-        histoiresAffichees={histoires}
-        ambiance="decouverte"
-        />
 
-        {/* ROMANCE */}
-        <BanderoleHistoires
-        titre="Des histoires de cœur"
-        description="Rencontres, émotions et choix."
-        histoiresAffichees={romance}
-        ambiance="romance"
-        />
+          {/* RECOMMANDATIONS PERSONNALISÉES */}
+        {histoiresRecommandees.length > 0 && (
+          <BanderoleHistoires
+            titre="Choisies pour toi"
+            description="Des histoires sélectionnées selon tes envies et tes préférences."
+            histoiresAffichees={histoiresRecommandees}
+            ambiance="decouverte"
+          />
+        )}
 
-        {/* FANTASY */}
-        <BanderoleHistoires
-        titre="Ailleurs, autrement"
-        description="Des univers à explorer et des aventures à vivre."
-        histoiresAffichees={fantasy}
-        ambiance="fantasy"
-        />
+        {/* CALENDRIER ET ACTUALITÉS PAGE BLANCHE */}
+        <section className="plateforme-calendrier">
 
-        {/* MYSTÈRE */}
-        <BanderoleHistoires
-        titre="Le mystère vous attend"
-        description="Secrets, enquêtes et vérités cachées."
-        histoiresAffichees={mystere}
-        ambiance="mystere"
-        />
+          <div className="plateforme-calendrier-entete">
+            <div>
+              <span className="plateforme-label-section">
+                RESTONS CONNECTÉS
+              </span>
 
-        {/* AVENTURE ET SCIENCE-FICTION */}
-        <BanderoleHistoires
-        titre="Au-delà du possible"
-        description="Action, science-fiction et mondes inconnus."
-        histoiresAffichees={aventure}
-        ambiance="espace"
-        />
+              <h2>
+                La vie de <em>Page Blanche.</em>
+              </h2>
 
+              <p>
+                Retrouvez les prochains rendez-vous, les nouveautés
+                et les petites annonces de notre univers.
+              </p>
+            </div>
 
-        {/* COMMUNAUTÉ */}
-        <section className="plateforme-communaute" id="communaute">
-          <div>
-            <span className="plateforme-label-section">
-              PAGE BLANCHE, C'EST AUSSI VOUS
-            </span>
-
-            <h2>
-              Des histoires à vivre.
-              <br />
-              <em>Des histoires à partager.</em>
-            </h2>
-
-            <p>
-              Découvrez les univers imaginés par la communauté
-              et donnez vie à vos propres récits.
-            </p>
-
-           <a href="/communaute" className="bouton-principal">
-            Rejoindre la communauté <span>→</span>
-            </a>
+            <span className="plateforme-calendrier-decoration">✧</span>
           </div>
 
-          <div className="plateforme-communaute-symbole">
-            <span>✧</span>
-            <span>♡</span>
-            <span>✦</span>
+          <div className="plateforme-calendrier-evenements">
+
+            <article className="plateforme-evenement">
+              <div className="plateforme-evenement-date">
+                <span>DÉC</span>
+                <strong>12</strong>
+              </div>
+
+              <div className="plateforme-evenement-infos">
+                <span className="plateforme-evenement-type">
+                  ÉVÉNEMENT
+                </span>
+
+                <h3>Une nouvelle page s'ouvre...</h3>
+
+                <p>
+                  Découvrez notre prochain rendez-vous
+                  et venez partager un moment avec la communauté.
+                </p>
+              </div>
+
+              <span className="plateforme-evenement-symbole">✦</span>
+            </article>
+
+            <article className="plateforme-evenement">
+              <div className="plateforme-evenement-date">
+                <span>DÉC</span>
+                <strong>18</strong>
+              </div>
+
+              <div className="plateforme-evenement-infos">
+                <span className="plateforme-evenement-type">
+                  NOUVEAUTÉ
+                </span>
+
+                <h3>De nouveaux univers à explorer</h3>
+
+                <p>
+                  De nouvelles histoires viendront bientôt
+                  enrichir notre bibliothèque.
+                </p>
+              </div>
+
+              <span className="plateforme-evenement-symbole">♡</span>
+            </article>
+
+            <article className="plateforme-evenement">
+              <div className="plateforme-evenement-date">
+                <span>DÉC</span>
+                <strong>24</strong>
+              </div>
+
+              <div className="plateforme-evenement-infos">
+                <span className="plateforme-evenement-type">
+                  ANNONCE
+                </span>
+
+                <h3>Un petit mot des fondatrices</h3>
+
+                <p>
+                  Merci de faire partie de cette aventure
+                  et de donner vie à Page Blanche.
+                </p>
+              </div>
+
+              <span className="plateforme-evenement-symbole">✧</span>
+            </article>
+
           </div>
-        </section>
 
-        {/* CRÉATION */}
-        <section className="plateforme-creation" id="creation">
-          <span className="plateforme-label-section">
-            ET SI VOUS ÉTIEZ À L'ORIGINE ?
-          </span>
-
-          <h2>
-            La prochaine histoire
-            <br />
-            pourrait être <em>la vôtre.</em>
-          </h2>
-
-          <p>
-            Imaginez un univers. Créez vos personnages.
-            Écrivez un récit que d'autres pourront vivre.
-          </p>
-
-      <a href="/creation" className="bouton-principal">
-    Créer mon histoire <span>→</span>
-    </a>
         </section>
 
       </div>

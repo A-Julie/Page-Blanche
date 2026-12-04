@@ -1,7 +1,10 @@
 
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { histoires as catalogueHistoires } from "../data/histoires";
+import Entete from './Entete';
+import ExplorerHistoires from "./ExplorerHistoires";
 
 type Rubrique =
   | "explorer"
@@ -109,7 +112,7 @@ function Logo() {
 function Carte({ histoire }: { histoire: (typeof histoires)[number] }) {
   return (
     <article className="plateforme-carte">
-      <a href="/explorer" className="plateforme-couverture">
+      <a href={`/histoires/${encodeURIComponent(histoire.titre)}`} className="plateforme-couverture">
         <div className={`plateforme-art plateforme-art-${histoire.couverture}`}>
           <span className="plateforme-statut">À découvrir</span>
           <span className="plateforme-symbole">{histoire.symbole}</span>
@@ -125,7 +128,7 @@ function Carte({ histoire }: { histoire: (typeof histoires)[number] }) {
         <span className="plateforme-genre">{histoire.genre}</span>
         <h3>{histoire.titre}</h3>
         <p>{histoire.description}</p>
-        <a href="/explorer" className="plateforme-lire">
+        <a href={`/histoires/${encodeURIComponent(histoire.titre)}`} className="plateforme-lire">
           Découvrir <span>→</span>
         </a>
       </div>
@@ -137,6 +140,20 @@ export default function PagesDemo({ rubrique }: { rubrique: Rubrique }) {
   const [recherche, setRecherche] = useState("");
   const [genre, setGenre] = useState("Tous");
   const [message, setMessage] = useState("");
+
+  const [favoris, setFavoris] = useState<string[]>([]);
+
+useEffect(() => {
+  const favorisEnregistres = localStorage.getItem("page-blanche-favoris");
+
+  if (favorisEnregistres) {
+    try {
+      setFavoris(JSON.parse(favorisEnregistres));
+    } catch {
+      setFavoris([]);
+    }
+  }
+}, []);
 
   const titres: Record<Rubrique, string> = {
     explorer: "Explorer les histoires",
@@ -191,18 +208,7 @@ export default function PagesDemo({ rubrique }: { rubrique: Rubrique }) {
         </a>
       </aside>
 
-      <header className="entete plateforme-entete">
-        <Logo />
-
-        <nav className="navigation">
-          <a href="/">Accueil</a>
-          <a href="/explorer" className={rubrique === "explorer" ? "navigation-actuelle" : ""}>Explorer</a>
-          <a href="/mes-histoires" className={rubrique === "mes-histoires" ? "navigation-actuelle" : ""}>Mes histoires</a>
-          <a href="/communaute" className={rubrique === "communaute" ? "navigation-actuelle" : ""}>Communauté</a>
-        </nav>
-
-        <a href="/" className="bouton-connexion">Mon espace <span>↗</span></a>
-      </header>
+      <Entete />
 
       <div className="demo-page-contenu">
         <section className="demo-page-hero">
@@ -214,42 +220,10 @@ export default function PagesDemo({ rubrique }: { rubrique: Rubrique }) {
           <p>{sousTitres[rubrique]}</p>
         </section>
 
-        {rubrique === "explorer" && (
-          <>
-            <section className="demo-filtres">
-              <input
-                type="search"
-                placeholder="Rechercher une histoire..."
-                value={recherche}
-                onChange={(e) => setRecherche(e.target.value)}
-              />
-              <select value={genre} onChange={(e) => setGenre(e.target.value)}>
-                <option>Tous</option>
-                <option>Romance</option>
-                <option>Fantasy</option>
-                <option>Mystère</option>
-                <option>Science-fiction</option>
-                <option>Action</option>
-              </select>
-            </section>
-            <div className="demo-grille-histoires">
-              {liste.map((h) => <Carte key={h.titre} histoire={h} />)}
-              {liste.length === 0 && <p>Aucune histoire trouvée.</p>}
-            </div>
-          </>
-        )}
+        {rubrique === "explorer" && <ExplorerHistoires />}
 
         {rubrique === "mes-histoires" && (
           <section className="demo-bloc">
-            <h2>En cours de lecture</h2>
-            <div className="demo-grille-histoires">
-              <Carte histoire={histoires[0]} />
-              <article className="demo-carte-vide">
-                <span>＋</span>
-                <h3>Commencer une nouvelle histoire</h3>
-                <a href="/explorer">Explorer le catalogue →</a>
-              </article>
-            </div>
             <h2>Mes créations</h2>
             <article className="demo-carte-vide">
               <span>✧</span>
@@ -259,17 +233,61 @@ export default function PagesDemo({ rubrique }: { rubrique: Rubrique }) {
           </section>
         )}
 
-        {rubrique === "bibliotheque" && (
-          <section className="demo-bloc">
-            <h2>Vos favoris</h2>
-            <p>Les histoires que vous souhaitez garder près de vous.</p>
+      {rubrique === "bibliotheque" && (
+        <section className="demo-bloc">
+
+          {/* Favoris */}
+          <h2>Mes favoris</h2>
+
+          <p>Les histoires que tu souhaites garder près de toi.</p>
+
+          {catalogueHistoires.filter((histoire) =>
+            favoris.includes(histoire.titre)
+          ).length > 0 ? (
             <div className="demo-grille-histoires">
-              <Carte histoire={histoires[1]} />
-              <Carte histoire={histoires[5]} />
-              <Carte histoire={histoires[2]} />
+              {catalogueHistoires
+                .filter((histoire) => favoris.includes(histoire.titre))
+                .map((histoire) => (
+                  <Carte key={histoire.titre} histoire={histoire} />
+                ))}
             </div>
-          </section>
-        )}
+          ) : (
+            <article className="demo-carte-vide">
+              <span>♡</span>
+              <h3>Pas encore de favoris</h3>
+              <p>
+                Les histoires qui te plaisent apparaîtront ici.
+                Tu peux en ajouter avec le petit cœur sur leurs vignettes.
+              </p>
+              <a href="/explorer">Explorer les histoires →</a>
+            </article>
+          )}
+
+          {/* Lectures en cours */}
+          <h2>En cours de lecture</h2>
+
+          <article className="demo-carte-vide">
+            <span>◷</span>
+            <h3>Ton prochain chapitre t'attend</h3>
+            <p>
+              Les histoires que tu commenceras à lire seront réunies ici.
+            </p>
+            <a href="/explorer">Trouver une histoire →</a>
+          </article>
+
+          {/* Lectures terminées */}
+          <h2>Terminées</h2>
+
+          <article className="demo-carte-vide">
+            <span>✧</span>
+            <h3>Les histoires que tu as terminées</h3>
+            <p>
+              Tu retrouveras ici tes aventures achevées.
+            </p>
+          </article>
+
+        </section>
+      )}
 
         {rubrique === "communaute" && (
           <section className="demo-bloc">

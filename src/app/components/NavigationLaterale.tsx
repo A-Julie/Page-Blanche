@@ -2,6 +2,7 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
+import Link from 'next/link';
 
 const liens = [
   { href: '/', symbole: '⌂', titre: 'Accueil' },
@@ -17,7 +18,7 @@ export default function NavigationLaterale() {
 
   return (
     <aside className="barre-laterale">
-      <a
+      <Link
         href="/"
         className="symbole-lateral"
         title="Page Blanche"
@@ -35,7 +36,7 @@ export default function NavigationLaterale() {
             strokeWidth="2"
           />
         </svg>
-      </a>
+      </Link>
 
       <nav className="liens-lateraux" aria-label="Navigation principale">
         {liens.map((lien) => {

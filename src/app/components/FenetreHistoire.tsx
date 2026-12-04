@@ -74,12 +74,11 @@ export default function FenetreHistoire({
 
         {estPresentationHistoire ? (
           <>
-            <div className="fenetre-histoire-couverture">
-              <img
-                src={histoire.couverture}
-                alt={`Couverture de ${histoire.titre}`}
-              />
-            </div>
+            <div
+              className={`fenetre-histoire-couverture plateforme-art plateforme-art-${histoire.couverture}`}
+              role="img"
+              aria-label={`Illustration de ${histoire.titre}`}
+            />
 
             <div className="fenetre-histoire-contenu">
               <span className="fenetre-histoire-categorie">
@@ -153,7 +152,7 @@ export default function FenetreHistoire({
                   className="fenetre-histoire-action-principale"
                   onClick={onAction}
                 >
-                  Commencer / reprendre l'histoire
+                  Commencer / reprendre l&apos;histoire
                 </button>
               </div>
             </div>

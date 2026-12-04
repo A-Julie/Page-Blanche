@@ -2,6 +2,7 @@
 'use client';
 
 import Entete from "../components/Entete";
+import Link from 'next/link';
 
 export default function ProfilPage() {
   return (
@@ -20,7 +21,7 @@ export default function ProfilPage() {
 
           <p>
             Retrouvez vos informations personnelles et façonnez
-            l'image que vous souhaitez partager avec la communauté.
+            l&apos;image que vous souhaitez partager avec la communauté.
           </p>
         </section>
 
@@ -50,7 +51,7 @@ export default function ProfilPage() {
             <span className="profil-label">VOTRE PROFIL PUBLIC</span>
             <h2>Votre pseudonyme</h2>
             <p>
-              Votre petite place dans l'univers de Page Blanche.
+              Votre petite place dans l&apos;univers de Page Blanche.
             </p>
           </div>
 
@@ -203,9 +204,9 @@ export default function ProfilPage() {
       </div>
 
       <footer className="pied-page plateforme-pied">
-        <a href="/" className="logo-page-blanche">
+        <Link href="/" className="logo-page-blanche">
           <span>PAGE BLANCHE</span>
-        </a>
+        </Link>
         <p>Chaque histoire commence quelque part.</p>
         <span className="copyright">© 2026 PAGE BLANCHE</span>
       </footer>

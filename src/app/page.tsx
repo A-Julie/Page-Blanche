@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 
 import IntroductionLivre from './components/IntroductionLivre';
 import Entete from './components/Entete';
@@ -293,21 +294,21 @@ export default function PageAccueil() {
     <p>
       À la base, on est deux amies qui adorent les histoires.
       Tu sais, celles qui te font rire, qui te tiennent éveillé·e
-      jusqu'à pas d'heure et dont tu n'as pas envie de quitter les personnages.
+      jusqu&apos;à pas d&apos;heure et dont tu n&apos;as pas envie de quitter les personnages.
     </p>
 
     <p>
-      Et puis, on s'est posé une question : pourquoi se contenter
+      Et puis, on s&apos;est posé une question : pourquoi se contenter
       de suivre une histoire quand on pourrait aussi y prendre part ?
-      Faire ses propres choix, rencontrer d'autres personnages,
+      Faire ses propres choix, rencontrer d&apos;autres personnages,
       vivre des aventures et découvrir ce qui se passe quand chacun
       décide de prendre un chemin différent…
     </p>
 
     <p>
-      C'est comme ça qu'est née Page Blanche. On avait envie de créer
+      C&apos;est comme ça qu&apos;est née Page Blanche. On avait envie de créer
       un endroit où les histoires ne se lisent pas seulement :
-      elles se vivent, elles se partagent et elles s'écrivent aussi avec toi.
+      elles se vivent, elles se partagent et elles s&apos;écrivent aussi avec toi.
     </p>
 
     <a href="/explorer" className="plateforme-lien-creation">
@@ -431,7 +432,7 @@ export default function PageAccueil() {
                   ÉVÉNEMENT
                 </span>
 
-                <h3>Une nouvelle page s'ouvre...</h3>
+                <h3>Une nouvelle page s&apos;ouvre...</h3>
 
                 <p>
                   Découvrez notre prochain rendez-vous
@@ -499,7 +500,7 @@ export default function PageAccueil() {
         <p>Chaque histoire commence quelque part.</p>
 
         <div className="plateforme-liens-footer">
-        <a href="/">Accueil</a>
+        <Link href="/">Accueil</Link>
         <a href="/communaute">Communauté</a>
         <a href="/parametres">Paramètres</a>
         </div>

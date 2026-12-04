@@ -2,6 +2,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { histoires as catalogueHistoires } from "../data/histoires";
 import Entete from './Entete';
 import ExplorerHistoires from "./ExplorerHistoires";
@@ -84,7 +85,7 @@ const navigation = [
 
 function Logo() {
   return (
-    <a href="/" className="logo">
+    <Link href="/" className="logo">
       <svg
         className="logo-livre"
         viewBox="0 0 64 52"
@@ -105,7 +106,7 @@ function Logo() {
         />
       </svg>
       <span>PAGE BLANCHE</span>
-    </a>
+    </Link>
   );
 }
 
@@ -137,8 +138,6 @@ function Carte({ histoire }: { histoire: (typeof histoires)[number] }) {
 }
 
 export default function PagesDemo({ rubrique }: { rubrique: Rubrique }) {
-  const [recherche, setRecherche] = useState("");
-  const [genre, setGenre] = useState("Tous");
   const [message, setMessage] = useState("");
 
   const [favoris, setFavoris] = useState<string[]>([]);
@@ -148,6 +147,7 @@ useEffect(() => {
 
   if (favorisEnregistres) {
     try {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- Restauration des favoris sauvegardés dans localStorage.
       setFavoris(JSON.parse(favorisEnregistres));
     } catch {
       setFavoris([]);
@@ -173,22 +173,12 @@ useEffect(() => {
     parametres: "Personnalisez votre expérience Page Blanche.",
   };
 
-  const liste = histoires.filter((h) => {
-    const correspondRecherche =
-      h.titre.toLowerCase().includes(recherche.toLowerCase()) ||
-      h.genre.toLowerCase().includes(recherche.toLowerCase());
-
-    const correspondGenre = genre === "Tous" || h.genre === genre;
-
-    return correspondRecherche && correspondGenre;
-  });
-
   return (
     <main className="page-accueil plateforme-accueil plateforme-page-demo">
       <aside className="barre-laterale">
-        <a href="/" className="symbole-lateral" title="Page Blanche">
+        <Link href="/" className="symbole-lateral" title="Page Blanche">
           <span>✧</span>
-        </a>
+        </Link>
 
         <nav className="liens-lateraux">
           {navigation.map((item) => (
@@ -268,7 +258,7 @@ useEffect(() => {
 
           <article className="demo-carte-vide">
             <span>◷</span>
-            <h3>Ton prochain chapitre t'attend</h3>
+            <h3>Ton prochain chapitre t&apos;attend</h3>
             <p>
               Les histoires que tu commenceras à lire seront réunies ici.
             </p>

@@ -1,12 +1,15 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 
 type EnteteProps = {
   actif?: "communaute" | "profil" | "espace";
 };
 
 export default function Entete({ actif }: EnteteProps) {
+  const router = useRouter();
+
   const deconnexion = () => {
     try {
       window.sessionStorage.removeItem('page-blanche-introduction-vue');
@@ -14,13 +17,13 @@ export default function Entete({ actif }: EnteteProps) {
       // La redirection reste possible sans sessionStorage.
     }
 
-    window.location.href = '/authentification?mode=connexion';
+    router.push('/authentification?mode=connexion');
   };
 
   return (
     <header className="entete-page-blanche">
       {/* Logo */}
-      <a
+      <Link
         href="/"
         className="logo-page-blanche"
         aria-label="Page Blanche - Accueil"
@@ -47,7 +50,7 @@ export default function Entete({ actif }: EnteteProps) {
         </svg>
 
         <span>PAGE BLANCHE</span>
-      </a>
+      </Link>
 
       {/* Ressources du joueur */}
       <div className="entete-ressources">

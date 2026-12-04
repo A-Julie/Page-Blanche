@@ -2,6 +2,23 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
+import { useRouter } from 'next/navigation';
+
+
+import {
+  pseudonymeSchema,
+  nomSchema,
+  prenomSchema,
+  dateNaissanceSchema,
+  emailSchema,
+  motDePasseSchema,
+  correspondanceEmailSchema,
+  correspondanceMotDePasseSchema,
+  inscriptionSchema,
+  connexionSchema,
+  recuperationMotDePasseSchema,
+} from '../../lib/validations/authentification';
+
 
 import QuestionnaireDecouverte from './QuestionnaireDecouverte';
 import RecommandationPersonnalisee from './RecommandationPersonnalisee';
@@ -58,6 +75,7 @@ function TexteQuiScrit({
     let index = 0;
     let timer: ReturnType<typeof setTimeout>;
 
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Réinitialise l'animation lorsque le texte change.
     setTexteVisible('');
 
     const commencer = () => {
@@ -102,6 +120,8 @@ type IntroductionLivreProps = {
 export default function IntroductionLivre({
   modeAutonome = false,
 }: IntroductionLivreProps) {
+  const router = useRouter();
+
   const [introductionVisible, setIntroductionVisible] = useState(false);
   const [verificationIntroductionTerminee, setVerificationIntroductionTerminee] =
     useState(false);
@@ -124,6 +144,7 @@ export default function IntroductionLivre({
 
     // La page /authentification (mode autonome) affiche toujours
     // son formulaire, même si l'introduction a déjà été vue.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Hydratation nécessaire après lecture de sessionStorage côté navigateur.
     setIntroductionVisible(modeAutonome || !introductionDejaVue);
     setVerificationIntroductionTerminee(true);
   }, [modeAutonome]);
@@ -160,7 +181,6 @@ export default function IntroductionLivre({
 
   useEffect(() => {
     verrouConnexion.current = false;
-    setChampConnexionRevele(false);
   }, [etapeConnexion]);
 
   // Empêche une double progression si Entrée et blur
@@ -272,102 +292,112 @@ function terminerIntroduction() {
       formulaire.motDePasse === formulaire.confirmationMotDePasse,
   };
 
-  const motDePasseComplet =
-    motDePasseValide.longueur &&
-    motDePasseValide.majuscule &&
-    motDePasseValide.minuscule &&
-    motDePasseValide.special &&
-    motDePasseValide.confirmation;
-
   /* =====================================================
      VALIDATION DE L'INSCRIPTION
   ===================================================== */
 
   function validerInscription(): boolean {
-    if (!formulaire.pseudonyme.trim()) {
-      setErreurFormulaire('Il nous manque ton pseudonyme.');
-      return false;
-    }
-
-    if (!formulaire.nom.trim() || !formulaire.prenom.trim()) {
-      setErreurFormulaire(
-        'N’oublie pas de nous donner ton nom et ton prénom.'
-      );
-      return false;
-    }
-
-    if (!formulaire.dateNaissance) {
-      setErreurFormulaire('Il nous manque ta date de naissance.');
-      return false;
-    }
-
-    if (!formulaire.email.trim()) {
-      setErreurFormulaire('Tu as oublié ton adresse e-mail.');
-      return false;
-    }
-
-    const formatEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-    if (!formatEmail.test(formulaire.email)) {
-      setErreurFormulaire(
-        'Cette adresse e-mail ne semble pas valide.'
-      );
-      return false;
-    }
-
-    if (
-      formulaire.email.trim().toLowerCase() !==
-      formulaire.confirmationEmail.trim().toLowerCase()
-    ) {
-      setErreurFormulaire(
-        'Les deux adresses e-mail ne correspondent pas.'
-      );
-      return false;
-    }
-
-    if (!motDePasseComplet) {
-      setErreurFormulaire(
-        'Ton mot secret ne remplit pas encore toutes les conditions.'
-      );
-      return false;
-    }
-
-    if (!conditionsAcceptees) {
-      setErreurFormulaire(
-        'Tu dois accepter les conditions pour continuer.'
-      );
-      return false;
-    }
-
-    return true;
+  if (!pseudonymeSchema.safeParse(formulaire.pseudonyme).success) {
+    setErreurFormulaire('Il nous manque ton pseudonyme.');
+    return false;
   }
+
+  if (
+    !nomSchema.safeParse(formulaire.nom).success ||
+    !prenomSchema.safeParse(formulaire.prenom).success
+  ) {
+    setErreurFormulaire(
+      'N’oublie pas de nous donner ton nom et ton prénom.'
+    );
+    return false;
+  }
+
+  if (!dateNaissanceSchema.safeParse(formulaire.dateNaissance).success) {
+    setErreurFormulaire('Il nous manque ta date de naissance.');
+    return false;
+  }
+
+  if (!formulaire.email.trim()) {
+    setErreurFormulaire('Tu as oublié ton adresse e-mail.');
+    return false;
+  }
+
+  if (!emailSchema.safeParse(formulaire.email).success) {
+    setErreurFormulaire(
+      'Cette adresse e-mail ne semble pas valide.'
+    );
+    return false;
+  }
+
+  if (
+    !correspondanceEmailSchema.safeParse({
+      email: formulaire.email,
+      confirmationEmail: formulaire.confirmationEmail,
+    }).success
+  ) {
+    setErreurFormulaire(
+      'Les deux adresses e-mail ne correspondent pas.'
+    );
+    return false;
+  }
+
+  if (
+    !motDePasseSchema.safeParse(formulaire.motDePasse).success ||
+    !correspondanceMotDePasseSchema.safeParse({
+      motDePasse: formulaire.motDePasse,
+      confirmationMotDePasse: formulaire.confirmationMotDePasse,
+    }).success
+  ) {
+    setErreurFormulaire(
+      'Ton mot secret ne remplit pas encore toutes les conditions.'
+    );
+    return false;
+  }
+
+  if (!inscriptionSchema.safeParse(formulaire).success) {
+    setErreurFormulaire(
+      'Ton mot secret ne remplit pas encore toutes les conditions.'
+    );
+    return false;
+  }
+
+  if (!conditionsAcceptees) {
+    setErreurFormulaire(
+      'Tu dois accepter les conditions pour continuer.'
+    );
+    return false;
+  }
+
+  return true;
+}
 
   /* =====================================================
      VALIDATION DE LA CONNEXION
   ===================================================== */
 
-  function validerConnexion(): boolean {
-    if (
-      !formulaire.email.trim() ||
-      !formulaire.motDePasse.trim()
-    ) {
-      setErreurFormulaire(
-        'Il nous faut ton adresse e-mail et ton mot de passe.'
-      );
-      return false;
-    }
-
-    const formatEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-    if (!formatEmail.test(formulaire.email)) {
-      setErreurFormulaire(
-        'Cette adresse e-mail ne semble pas valide.'
-      );
-      return false;
-    }
-
-    return true;
+ function validerConnexion(): boolean {
+  if (
+    !formulaire.email.trim() ||
+    !formulaire.motDePasse.trim()
+  ) {
+    setErreurFormulaire(
+      'Il nous faut ton adresse e-mail et ton mot de passe.'
+    );
+    return false;
   }
+
+  if (!connexionSchema.safeParse({
+    email: formulaire.email,
+    motDePasse: formulaire.motDePasse,
+  }).success) {
+    setErreurFormulaire(
+      'Cette adresse e-mail ne semble pas valide.'
+    );
+    return false;
+  }
+
+  return true;
+}
 
 /* =====================================================
    RÉCUPÉRATION DU MOT DE PASSE
@@ -381,9 +411,9 @@ function envoyerLienReinitialisation() {
     return;
   }
 
-  const formatEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-  if (!formatEmail.test(formulaire.email)) {
+  if (!recuperationMotDePasseSchema.safeParse({
+    email: formulaire.email,
+  }).success) {
     setErreurFormulaire(
       'Cette adresse e-mail ne semble pas valide.'
     );
@@ -405,139 +435,165 @@ function revenirConnexion() {
 }
 
 
-  function avancerConnexion() {
-    if (verrouConnexion.current || !champConnexionRevele) return;
+ function avancerConnexion() {
+  if (verrouConnexion.current || !champConnexionRevele) return;
 
-    if (etapeConnexion === 0) {
-      if (!formulaire.email.trim()) return;
+  if (etapeConnexion === 0) {
+    if (!formulaire.email.trim()) return;
 
-      const formatEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-      if (!formatEmail.test(formulaire.email)) {
-        setErreurFormulaire(
-          'Cette adresse e-mail ne semble pas valide.'
-        );
-        return;
-      }
-    }
-
-    if (etapeConnexion === 1 && !formulaire.motDePasse.trim()) {
+    if (!emailSchema.safeParse(formulaire.email).success) {
+      setErreurFormulaire(
+        'Cette adresse e-mail ne semble pas valide.'
+      );
       return;
     }
-
-    verrouConnexion.current = true;
-    setErreurFormulaire('');
-    setChampConnexionRevele(false);
-    setEtapeConnexion((ancienneEtape) => ancienneEtape + 1);
   }
+
+  if (etapeConnexion === 1 && !formulaire.motDePasse.trim()) {
+    return;
+  }
+
+  verrouConnexion.current = true;
+  setErreurFormulaire('');
+  setChampConnexionRevele(false);
+  setEtapeConnexion((ancienneEtape) => ancienneEtape + 1);
+}
 
   /* =====================================================
      PASSAGE À LA QUESTION SUIVANTE
   ===================================================== */
 
-  function avancerInscription() {
-    if (verrouProgression.current) return;
+ function avancerInscription() {
+  if (verrouProgression.current) return;
 
-    let valeurActuelle = '';
+  let valeurActuelle = '';
 
-    switch (etapeInscription) {
-      case 0:
-        valeurActuelle = formulaire.pseudonyme;
-        break;
+  switch (etapeInscription) {
+    case 0:
+      valeurActuelle = formulaire.pseudonyme;
+      break;
 
-      case 1:
-        valeurActuelle = formulaire.nom;
-        break;
+    case 1:
+      valeurActuelle = formulaire.nom;
+      break;
 
-      case 2:
-        valeurActuelle = formulaire.prenom;
-        break;
+    case 2:
+      valeurActuelle = formulaire.prenom;
+      break;
 
-      case 3:
-        valeurActuelle = formulaire.dateNaissance;
-        break;
+    case 3:
+      valeurActuelle = formulaire.dateNaissance;
+      break;
 
-      case 4:
-        valeurActuelle = formulaire.email;
-        break;
+    case 4:
+      valeurActuelle = formulaire.email;
+      break;
 
-      case 5:
-        valeurActuelle = formulaire.confirmationEmail;
-        break;
+    case 5:
+      valeurActuelle = formulaire.confirmationEmail;
+      break;
 
-      case 6:
-        valeurActuelle = formulaire.motDePasse;
-        break;
+    case 6:
+      valeurActuelle = formulaire.motDePasse;
+      break;
 
-      case 7:
-        valeurActuelle = formulaire.confirmationMotDePasse;
-        break;
-    }
-
-    // Le livre attend une réponse.
-    if (!valeurActuelle.trim()) return;
-
-    // Vérification de l'adresse e-mail.
-    if (etapeInscription === 4) {
-      const formatEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-      if (!formatEmail.test(formulaire.email)) {
-        setErreurFormulaire(
-          'Cette adresse e-mail ne semble pas valide.'
-        );
-        return;
-      }
-    }
-
-    // Vérification de la confirmation de l'e-mail.
-    if (etapeInscription === 5) {
-      if (
-        formulaire.email.trim().toLowerCase() !==
-        formulaire.confirmationEmail.trim().toLowerCase()
-      ) {
-        setErreurFormulaire(
-          'Les deux adresses e-mail ne correspondent pas.'
-        );
-        return;
-      }
-    }
-
-    // Vérification des critères du mot de passe.
-    if (
-      etapeInscription === 6 &&
-      (
-        !motDePasseValide.longueur ||
-        !motDePasseValide.majuscule ||
-        !motDePasseValide.minuscule ||
-        !motDePasseValide.special
-      )
-    ) {
-      setErreurFormulaire(
-        'Ton mot secret ne remplit pas encore toutes les conditions.'
-      );
-      return;
-    }
-
-    // Vérification de la confirmation du mot de passe.
-    if (etapeInscription === 7) {
-      if (
-        formulaire.motDePasse !==
-        formulaire.confirmationMotDePasse
-      ) {
-        setErreurFormulaire(
-          'Les deux mots secrets ne correspondent pas.'
-        );
-        return;
-      }
-    }
-
-    verrouProgression.current = true;
-
-    setErreurFormulaire('');
-    setChampEtapeRevele(false);
-
-    setEtapeInscription((ancienneEtape) => ancienneEtape + 1);
+    case 7:
+      valeurActuelle = formulaire.confirmationMotDePasse;
+      break;
   }
+
+  // Le livre attend une réponse.
+  if (!valeurActuelle.trim()) return;
+
+  // Validation du pseudonyme.
+  if (
+    etapeInscription === 0 &&
+    !pseudonymeSchema.safeParse(formulaire.pseudonyme).success
+  ) {
+    return;
+  }
+
+  // Validation du nom.
+  if (
+    etapeInscription === 1 &&
+    !nomSchema.safeParse(formulaire.nom).success
+  ) {
+    return;
+  }
+
+  // Validation du prénom.
+  if (
+    etapeInscription === 2 &&
+    !prenomSchema.safeParse(formulaire.prenom).success
+  ) {
+    return;
+  }
+
+  // Validation de la date de naissance.
+  if (
+    etapeInscription === 3 &&
+    !dateNaissanceSchema.safeParse(formulaire.dateNaissance).success
+  ) {
+    return;
+  }
+
+  // Vérification de l'adresse e-mail.
+  if (
+    etapeInscription === 4 &&
+    !emailSchema.safeParse(formulaire.email).success
+  ) {
+    setErreurFormulaire(
+      'Cette adresse e-mail ne semble pas valide.'
+    );
+    return;
+  }
+
+  // Vérification de la confirmation de l'e-mail.
+  if (
+    etapeInscription === 5 &&
+    !correspondanceEmailSchema.safeParse({
+      email: formulaire.email,
+      confirmationEmail: formulaire.confirmationEmail,
+    }).success
+  ) {
+    setErreurFormulaire(
+      'Les deux adresses e-mail ne correspondent pas.'
+    );
+    return;
+  }
+
+  // Vérification des critères du mot de passe.
+  if (
+    etapeInscription === 6 &&
+    !motDePasseSchema.safeParse(formulaire.motDePasse).success
+  ) {
+    setErreurFormulaire(
+      'Ton mot secret ne remplit pas encore toutes les conditions.'
+    );
+    return;
+  }
+
+  // Vérification de la confirmation du mot de passe.
+  if (
+    etapeInscription === 7 &&
+    !correspondanceMotDePasseSchema.safeParse({
+      motDePasse: formulaire.motDePasse,
+      confirmationMotDePasse: formulaire.confirmationMotDePasse,
+    }).success
+  ) {
+    setErreurFormulaire(
+      'Les deux mots secrets ne correspondent pas.'
+    );
+    return;
+  }
+
+  verrouProgression.current = true;
+
+  setErreurFormulaire('');
+  setChampEtapeRevele(false);
+
+  setEtapeInscription((ancienneEtape) => ancienneEtape + 1);
+}
 
   /* =====================================================
      CONTINUER
@@ -736,7 +792,7 @@ if (!verificationIntroductionTerminee || !introductionVisible) {
                   <>
                     <p className="description-page">
                       Une dernière chose avant de commencer :
-                      choisis celui qui t'accompagnera dans tes aventures.
+                      choisis celui qui t&apos;accompagnera dans tes aventures.
                     </p>
 
                     <span className="signature-livre">
@@ -762,7 +818,7 @@ if (!verificationIntroductionTerminee || !introductionVisible) {
                     <h2>
                       Votre imagination
                       <br />
-                      n'a pas de limites.
+                      n&apos;a pas de limites.
                     </h2>
 
                     <p>
@@ -788,7 +844,7 @@ if (!verificationIntroductionTerminee || !introductionVisible) {
                     }}
                     disabled={pageEnCours}
                   >
-                    J'ai déjà un compte
+                    J&apos;ai déjà un compte
                   </button>
                   </div>
                 )}
@@ -1500,14 +1556,14 @@ if (!verificationIntroductionTerminee || !introductionVisible) {
                                     </h2>
 
                                     <p className="description-recuperation">
-                                      Pas d'inquiétude, cela arrive.
-                                      Indique-nous l'adresse e-mail associée
-                                      à ton compte pour retrouver l'accès à ton histoire.
+                                      Pas d&apos;inquiétude, cela arrive.
+                                      Indique-nous l&apos;adresse e-mail associée
+                                      à ton compte pour retrouver l&apos;accès à ton histoire.
                                     </p>
 
                                     <label className="ligne-manuscrite">
                                       <span className="phrase-machine">
-                                        L'adresse e-mail de ton compte :
+                                        L&apos;adresse e-mail de ton compte :
                                       </span>
 
                                       <input
@@ -1550,7 +1606,7 @@ if (!verificationIntroductionTerminee || !introductionVisible) {
                                     </span>
 
                                     <h2 className="titre-recuperation">
-                                      Un nouveau départ t'attend.
+                                      Un nouveau départ t&apos;attend.
                                     </h2>
 
                                     <p className="description-recuperation">
@@ -1620,7 +1676,7 @@ if (!verificationIntroductionTerminee || !introductionVisible) {
                       onClick={() => {
                         if (modeAutonome) {
                           marquerIntroductionVue();
-                          window.location.href = '/';
+                          router.push('/');
                           return;
                         }
 
@@ -1653,7 +1709,7 @@ if (!verificationIntroductionTerminee || !introductionVisible) {
                     </h2>
 
                     <p>
-                      Nous avons envoyé un e-mail de confirmation à l'adresse suivante :
+                      Nous avons envoyé un e-mail de confirmation à l&apos;adresse suivante :
                     </p>
 
                     <p className="email-confirmation-affichee">
@@ -1661,7 +1717,7 @@ if (!verificationIntroductionTerminee || !introductionVisible) {
                     </p>
 
                     <p>
-                      Ouvre cet e-mail et clique sur le lien qu'il contient
+                      Ouvre cet e-mail et clique sur le lien qu&apos;il contient
                       pour confirmer ton adresse.
                     </p>
 
@@ -1671,7 +1727,7 @@ if (!verificationIntroductionTerminee || !introductionVisible) {
                       onClick={() => tournerPage(5)}
                       disabled={pageEnCours}
                     >
-                      J'ai confirmé mon adresse e-mail
+                      J&apos;ai confirmé mon adresse e-mail
                       <span>→</span>
                     </button>
 

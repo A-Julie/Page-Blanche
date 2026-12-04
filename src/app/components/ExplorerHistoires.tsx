@@ -143,9 +143,17 @@ useEffect(() => {
 
   if (favorisEnregistres) {
     try {
-      setFavoris(JSON.parse(favorisEnregistres));
+      const favorisParses: unknown = JSON.parse(favorisEnregistres);
+
+      if (
+        Array.isArray(favorisParses) &&
+        favorisParses.every((favori) => typeof favori === "string")
+      ) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- Récupération initiale des favoris depuis le stockage du navigateur.
+        setFavoris(favorisParses);
+      }
     } catch {
-      setFavoris([]);
+      // Le tableau initial reste vide si les données enregistrées sont invalides.
     }
   }
 }, []);

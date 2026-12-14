@@ -26,6 +26,11 @@ import type { ReponsesDecouverte } from '../data/recommandation';
 import ChoixCompagnon, {
   type CompagnonId,
 } from './ChoixCompagnon';
+import {
+  inscrire,
+  connecter,
+  demanderReinitialisation,
+} from '../../lib/auth/actions';
 
 type Etape = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 type ModeFormulaire = 'inscription' | 'connexion';
@@ -220,6 +225,9 @@ export default function IntroductionLivre({
 
   const [erreurFormulaire, setErreurFormulaire] = useState('');
 
+  // true pendant un appel à Supabase : évite le double clic.
+  const [chargementAuth, setChargementAuth] = useState(false);
+
   /* =====================================================
      MODIFICATION DES CHAMPS
   ===================================================== */
@@ -298,7 +306,7 @@ function terminerIntroduction() {
 
   function validerInscription(): boolean {
   if (!pseudonymeSchema.safeParse(formulaire.pseudonyme).success) {
-    setErreurFormulaire('Il nous manque ton pseudonyme.');
+    setErreurFormulaire('Ton pseudonyme doit faire entre 3 et 30 caractères.');
     return false;
   }
 
@@ -403,7 +411,9 @@ function terminerIntroduction() {
    RÉCUPÉRATION DU MOT DE PASSE
 ===================================================== */
 
-function envoyerLienReinitialisation() {
+async function envoyerLienReinitialisation() {
+  if (chargementAuth) return;
+
   if (!formulaire.email.trim()) {
     setErreurFormulaire(
       'Indique-nous ton adresse e-mail pour continuer.'
@@ -421,8 +431,17 @@ function envoyerLienReinitialisation() {
   }
 
   setErreurFormulaire('');
+  setChargementAuth(true);
 
-  // Simulation front-end : aucun e-mail n'est réellement envoyé.
+  const resultat = await demanderReinitialisation(formulaire.email);
+
+  setChargementAuth(false);
+
+  if (!resultat.ok) {
+    setErreurFormulaire(resultat.message);
+    return;
+  }
+
   setEtapeRecuperation('confirmation');
 }
 
@@ -600,7 +619,9 @@ function revenirConnexion() {
   ===================================================== */
 
 
-function continuerApresInscription() {
+async function continuerApresInscription() {
+  if (chargementAuth) return;
+
   if (modeFormulaire === 'inscription') {
     if (!validerInscription()) return;
   } else {
@@ -608,21 +629,80 @@ function continuerApresInscription() {
   }
 
   setErreurFormulaire('');
+  setChargementAuth(true);
 
-  if (modeAutonome) {
-    setErreurFormulaire(
-      'La connexion et la création de compte seront activées prochainement.'
+  try {
+    if (modeFormulaire === 'inscription') {
+      const resultat = await inscrire({
+        pseudonyme: formulaire.pseudonyme,
+        nom: formulaire.nom,
+        prenom: formulaire.prenom,
+        dateNaissance: formulaire.dateNaissance,
+        email: formulaire.email,
+        motDePasse: formulaire.motDePasse,
+        newsletter,
+        conditionsAcceptees,
+      });
+
+      if (!resultat.ok) {
+        setErreurFormulaire(resultat.message);
+        return;
+      }
+
+      // Session déjà ouverte (confirmation d'e-mail désactivée) :
+      // on saute l'écran « vérifie ta boîte mail ».
+      tournerPage(resultat.sessionOuverte ? 5 : 3);
+      return;
+    }
+
+    // Connexion
+    const resultat = await connecter(
+      formulaire.email,
+      formulaire.motDePasse
     );
+
+    if (!resultat.ok) {
+      setErreurFormulaire(resultat.message);
+      return;
+    }
+
+    if (modeAutonome) {
+      marquerIntroductionVue();
+      router.push('/');
+      return;
+    }
+
+    tournerPage(4);
+  } finally {
+    setChargementAuth(false);
+  }
+}
+
+/**
+ * Étape « J'ai confirmé mon adresse e-mail » :
+ * on tente la connexion avec l'e-mail et le mot de passe saisis.
+ * Si le lien n'a pas encore été cliqué, Supabase répond
+ * « email_not_confirmed » et on le dit à l'utilisatrice.
+ */
+async function verifierConfirmationEmail() {
+  if (chargementAuth) return;
+
+  setErreurFormulaire('');
+  setChargementAuth(true);
+
+  const resultat = await connecter(
+    formulaire.email,
+    formulaire.motDePasse
+  );
+
+  setChargementAuth(false);
+
+  if (!resultat.ok) {
+    setErreurFormulaire(resultat.message);
     return;
   }
 
-  // Inscription : passage à la confirmation de l'e-mail.
-  // Connexion : passage directement à l'écran final.
-  if (modeFormulaire === 'inscription') {
-    tournerPage(3);
-  } else {
-    tournerPage(4);
-  }
+  tournerPage(5);
 }
 
   /* =====================================================
@@ -1658,7 +1738,7 @@ if (!verificationIntroductionTerminee || !introductionVisible) {
                         <button
                           type="submit"
                           className="bouton-livre bouton-formulaire"
-                          disabled={pageEnCours}
+                          disabled={pageEnCours || chargementAuth}
                         >
                           {modeFormulaire === 'inscription'
                             ? 'Continuer mon histoire'
@@ -1721,11 +1801,17 @@ if (!verificationIntroductionTerminee || !introductionVisible) {
                       pour confirmer ton adresse.
                     </p>
 
+                    {erreurFormulaire && (
+                      <p className="erreur-manuscrite" role="alert">
+                        ✧ {erreurFormulaire}
+                      </p>
+                    )}
+
                     <button
                       type="button"
                       className="bouton-livre"
-                      onClick={() => tournerPage(5)}
-                      disabled={pageEnCours}
+                      onClick={verifierConfirmationEmail}
+                      disabled={pageEnCours || chargementAuth}
                     >
                       J&apos;ai confirmé mon adresse e-mail
                       <span>→</span>

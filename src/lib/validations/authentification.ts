@@ -4,7 +4,7 @@ import { z } from 'zod';
    CHAMPS INDIVIDUELS
 ===================================================== */
 
-export const pseudonymeSchema = z.string().trim().min(1);
+export const pseudonymeSchema = z.string().trim().min(3).max(30);
 export const nomSchema = z.string().trim().min(1);
 export const prenomSchema = z.string().trim().min(1);
 export const dateNaissanceSchema = z.string().min(1);

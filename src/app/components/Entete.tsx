@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { deconnecter } from '../../lib/auth/actions';
 
 type EnteteProps = {
   actif?: "communaute" | "profil" | "espace";
@@ -10,7 +11,10 @@ type EnteteProps = {
 export default function Entete({ actif }: EnteteProps) {
   const router = useRouter();
 
-  const deconnexion = () => {
+  const deconnexion = async () => {
+    // Ferme réellement la session Supabase avant de quitter la page.
+    await deconnecter();
+
     try {
       window.sessionStorage.removeItem('page-blanche-introduction-vue');
     } catch {

@@ -1,0 +1,319 @@
+diff --git a/src/app/components/IntroductionLivre.tsx b/src/app/components/IntroductionLivre.tsx
+index 2fa7438..f42de94 100644
+--- a/src/app/components/IntroductionLivre.tsx
++++ b/src/app/components/IntroductionLivre.tsx
+@@ -31,6 +31,11 @@ import {
+   connecter,
+   demanderReinitialisation,
+ } from '../../lib/auth/actions';
++import {
++  chargerPreferences,
++  enregistrerReponses,
++  enregistrerCompagnon,
++} from '../../lib/preferences/actions';
+ 
+ type Etape = 1 | 2 | 3 | 4 | 5 | 6 | 7;
+ type ModeFormulaire = 'inscription' | 'connexion';
+@@ -666,13 +671,29 @@ async function continuerApresInscription() {
+       return;
+     }
+ 
+-    if (modeAutonome) {
+-      marquerIntroductionVue();
+-      router.push('/');
++    // Où reprendre ? Le questionnaire n'est proposé qu'à ceux qui
++    // ne l'ont pas terminé (information lue dans la base).
++    const preferences = await chargerPreferences();
++
++    if (preferences?.termine) {
++      if (modeAutonome) {
++        marquerIntroductionVue();
++        router.push('/');
++        return;
++      }
++
++      tournerPage(4);
++      return;
++    }
++
++    if (preferences && Object.keys(preferences.reponses).length > 0) {
++      // Réponses déjà enregistrées : on reprend à la recommandation.
++      setReponsesDecouverte(preferences.reponses);
++      tournerPage(6);
+       return;
+     }
+ 
+-    tournerPage(4);
++    tournerPage(5);
+   } finally {
+     setChargementAuth(false);
+   }
+@@ -1826,18 +1847,13 @@ if (!verificationIntroductionTerminee || !introductionVisible) {
+                     onTermine={(reponses) => {
+                       setReponsesDecouverte(reponses);
+ 
+-                      try {
+-                        window.localStorage.setItem(
+-                          'page-blanche-reponses-decouverte',
+-                          JSON.stringify(reponses)
+-                        );
+-
++                      // Sauvegarde dans la base, puis prévient l'accueil
++                      // pour qu'il recalcule les recommandations.
++                      void enregistrerReponses(reponses).then(() => {
+                         window.dispatchEvent(
+                           new Event('page-blanche-reponses-decouverte-modifiees')
+                         );
+-                      } catch {
+-                        // Les réponses restent disponibles pour la session actuelle.
+-                      }
++                      });
+ 
+                       tournerPage(6);
+                     }}
+@@ -1857,9 +1873,18 @@ if (!verificationIntroductionTerminee || !introductionVisible) {
+                   <ChoixCompagnon
+                     compagnonSelectionne={compagnonSelectionne}
+                     onSelectionChange={setCompagnonSelectionne}
+-                    onContinuer={() => {
++                    onContinuer={async () => {
+                       if (!compagnonSelectionne) return;
+ 
++                      const enregistre =
++                        await enregistrerCompagnon(compagnonSelectionne);
++
++                      if (!enregistre) {
++                        console.error(
++                          "Le compagnon n'a pas pu être enregistré."
++                        );
++                      }
++
+                       tournerPage(4);
+                     }}
+                   />
+diff --git a/src/app/page.tsx b/src/app/page.tsx
+index 8866ba6..bce58b1 100644
+--- a/src/app/page.tsx
++++ b/src/app/page.tsx
+@@ -7,6 +7,8 @@ import IntroductionLivre from './components/IntroductionLivre';
+ import Entete from './components/Entete';
+ import { histoires } from './data/histoires';
+ import { calculerRecommandation } from './data/recommandation';
++import { supabase } from '../lib/supabase/client';
++import { chargerPreferences } from '../lib/preferences/actions';
+ 
+ /* =====================================================
+    LOGO PAGE BLANCHE
+@@ -148,24 +150,22 @@ export default function PageAccueil() {
+     const [histoiresRecommandees, setHistoiresRecommandees] =
+     useState<typeof histoires>([]);
+     useEffect(() => {
+-      function chargerRecommandations() {
++      async function chargerRecommandations() {
+         try {
+-          const reponsesSauvegardees = window.localStorage.getItem(
+-            'page-blanche-reponses-decouverte'
+-          );
++          // Source de vérité : la base (si l'utilisateur est connecté).
++          const preferences = await chargerPreferences();
+ 
+-          if (!reponsesSauvegardees) {
++          if (!preferences) {
+             setHistoiresRecommandees([]);
+             return;
+           }
+ 
+-          const reponses = JSON.parse(reponsesSauvegardees);
+-
+           // Vérifier qu'au moins une réponse existe réellement.
+-          const aDesReponses = Object.values(reponses).some((valeur) =>
+-            Array.isArray(valeur)
+-              ? valeur.length > 0
+-              : typeof valeur === 'string' && valeur.trim().length > 0
++          const aDesReponses = Object.values(preferences.reponses).some(
++            (valeur) =>
++              Array.isArray(valeur)
++                ? valeur.length > 0
++                : valeur.trim().length > 0
+           );
+ 
+           if (!aDesReponses) {
+@@ -173,7 +173,7 @@ export default function PageAccueil() {
+             return;
+           }
+ 
+-          const resultat = calculerRecommandation(reponses);
++          const resultat = calculerRecommandation(preferences.reponses);
+ 
+           setHistoiresRecommandees(resultat.histoires);
+         } catch (erreur) {
+@@ -187,7 +187,7 @@ export default function PageAccueil() {
+       }
+ 
+       // Chargement initial
+-      chargerRecommandations();
++      void chargerRecommandations();
+ 
+       // Mise à jour après le questionnaire
+       window.addEventListener(
+@@ -195,8 +195,16 @@ export default function PageAccueil() {
+         chargerRecommandations
+       );
+ 
+-      // Mise à jour si les données changent dans un autre onglet
+-      window.addEventListener('storage', chargerRecommandations);
++      // Mise à jour à chaque connexion / déconnexion
++      // setTimeout : Supabase déconseille d'appeler ses propres fonctions
++      // directement dans ce rappel (risque de blocage).
++      const { data: abonnement } = supabase.auth.onAuthStateChange(
++        () => {
++          window.setTimeout(() => {
++            void chargerRecommandations();
++          }, 0);
++        }
++      );
+ 
+       return () => {
+         window.removeEventListener(
+@@ -204,7 +212,7 @@ export default function PageAccueil() {
+           chargerRecommandations
+         );
+ 
+-        window.removeEventListener('storage', chargerRecommandations);
++        abonnement.subscription.unsubscribe();
+       };
+     }, []);
+ 
+diff --git a/src/lib/preferences/actions.ts b/src/lib/preferences/actions.ts
+new file mode 100644
+index 0000000..9eb8fda
+--- /dev/null
++++ b/src/lib/preferences/actions.ts
+@@ -0,0 +1,127 @@
++import { supabase } from '../supabase/client';
++import type { ReponsesDecouverte } from '../../app/data/recommandation';
++import type { CompagnonId } from '../../app/components/ChoixCompagnon';
++
++/**
++ * Préférences de lecture d'un utilisateur connecté
++ * (table `reading_preferences`, une ligne par utilisateur).
++ */
++export type PreferencesLecture = {
++  reponses: ReponsesDecouverte;
++  compagnon: CompagnonId | null;
++  termine: boolean; // vrai quand le questionnaire ET le compagnon sont finis
++};
++
++/* =====================================================
++   OUTILS INTERNES
++===================================================== */
++
++async function idUtilisateurConnecte(): Promise<string | null> {
++  const { data } = await supabase.auth.getUser();
++  return data.user?.id ?? null;
++}
++
++/**
++ * La colonne `answers` est un jsonb : la base garantit les clés
++ * autorisées, mais pas la forme des valeurs. On ne garde donc que
++ * ce que le front sait lire (texte ou liste de textes).
++ */
++function nettoyerReponses(brut: unknown): ReponsesDecouverte {
++  const resultat: ReponsesDecouverte = {};
++
++  if (typeof brut !== 'object' || brut === null || Array.isArray(brut)) {
++    return resultat;
++  }
++
++  for (const [cle, valeur] of Object.entries(brut)) {
++    if (typeof valeur === 'string') {
++      resultat[cle] = valeur;
++    } else if (
++      Array.isArray(valeur) &&
++      valeur.every((element) => typeof element === 'string')
++    ) {
++      resultat[cle] = valeur;
++    }
++  }
++
++  return resultat;
++}
++
++/**
++ * Enregistre des champs dans la ligne de l'utilisateur :
++ * on tente d'abord de la modifier, et on la crée si elle n'existe pas.
++ *
++ * (Un « upsert » en une seule requête demande aussi le droit de
++ * modifier la clé `profile_id`, que nos GRANT ne donnent volontairement
++ * pas. Deux requêtes simples évitent ce problème.)
++ */
++async function enregistrer(champs: {
++  answers?: ReponsesDecouverte;
++  companion?: CompagnonId;
++  completed_at?: string;
++}): Promise<boolean> {
++  const id = await idUtilisateurConnecte();
++  if (!id) return false;
++
++  const { data, error } = await supabase
++    .from('reading_preferences')
++    .update(champs)
++    .eq('profile_id', id)
++    .select('profile_id');
++
++  if (error) {
++    console.error('Mise à jour des préférences impossible :', error.message);
++    return false;
++  }
++
++  if (data.length > 0) return true;
++
++  const { error: erreurCreation } = await supabase
++    .from('reading_preferences')
++    .insert({ profile_id: id, ...champs });
++
++  if (erreurCreation) {
++    console.error('Création des préférences impossible :', erreurCreation.message);
++    return false;
++  }
++
++  return true;
++}
++
++/* =====================================================
++   FONCTIONS UTILISÉES PAR L'INTERFACE
++===================================================== */
++
++/** Renvoie les préférences de l'utilisateur, ou null s'il n'en a pas encore. */
++export async function chargerPreferences(): Promise<PreferencesLecture | null> {
++  const id = await idUtilisateurConnecte();
++  if (!id) return null;
++
++  const { data, error } = await supabase
++    .from('reading_preferences')
++    .select('answers, companion, completed_at')
++    .eq('profile_id', id)
++    .maybeSingle();
++
++  if (error || !data) return null;
++
++  return {
++    reponses: nettoyerReponses(data.answers),
++    compagnon: (data.companion as CompagnonId | null) ?? null,
++    termine: data.completed_at !== null,
++  };
++}
++
++export function enregistrerReponses(
++  reponses: ReponsesDecouverte
++): Promise<boolean> {
++  return enregistrer({ answers: reponses });
++}
++
++/** Choisir son compagnon est la dernière étape : le questionnaire est alors terminé. */
++export function enregistrerCompagnon(compagnon: CompagnonId): Promise<boolean> {
++  return enregistrer({
++    companion: compagnon,
++    completed_at: new Date().toISOString(),
++  });
++}

@@ -31,6 +31,11 @@ import {
   connecter,
   demanderReinitialisation,
 } from '../../lib/auth/actions';
+import {
+  chargerPreferences,
+  enregistrerReponses,
+  enregistrerCompagnon,
+} from '../../lib/preferences/actions';
 
 type Etape = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 type ModeFormulaire = 'inscription' | 'connexion';
@@ -666,13 +671,29 @@ async function continuerApresInscription() {
       return;
     }
 
-    if (modeAutonome) {
-      marquerIntroductionVue();
-      router.push('/');
+    // Où reprendre ? Le questionnaire n'est proposé qu'à ceux qui
+    // ne l'ont pas terminé (information lue dans la base).
+    const preferences = await chargerPreferences();
+
+    if (preferences?.termine) {
+      if (modeAutonome) {
+        marquerIntroductionVue();
+        router.push('/');
+        return;
+      }
+
+      tournerPage(4);
       return;
     }
 
-    tournerPage(4);
+    if (preferences && Object.keys(preferences.reponses).length > 0) {
+      // Réponses déjà enregistrées : on reprend à la recommandation.
+      setReponsesDecouverte(preferences.reponses);
+      tournerPage(6);
+      return;
+    }
+
+    tournerPage(5);
   } finally {
     setChargementAuth(false);
   }
@@ -1826,18 +1847,13 @@ if (!verificationIntroductionTerminee || !introductionVisible) {
                     onTermine={(reponses) => {
                       setReponsesDecouverte(reponses);
 
-                      try {
-                        window.localStorage.setItem(
-                          'page-blanche-reponses-decouverte',
-                          JSON.stringify(reponses)
-                        );
-
+                      // Sauvegarde dans la base, puis prévient l'accueil
+                      // pour qu'il recalcule les recommandations.
+                      void enregistrerReponses(reponses).then(() => {
                         window.dispatchEvent(
                           new Event('page-blanche-reponses-decouverte-modifiees')
                         );
-                      } catch {
-                        // Les réponses restent disponibles pour la session actuelle.
-                      }
+                      });
 
                       tournerPage(6);
                     }}
@@ -1857,8 +1873,17 @@ if (!verificationIntroductionTerminee || !introductionVisible) {
                   <ChoixCompagnon
                     compagnonSelectionne={compagnonSelectionne}
                     onSelectionChange={setCompagnonSelectionne}
-                    onContinuer={() => {
+                    onContinuer={async () => {
                       if (!compagnonSelectionne) return;
+
+                      const enregistre =
+                        await enregistrerCompagnon(compagnonSelectionne);
+
+                      if (!enregistre) {
+                        console.error(
+                          "Le compagnon n'a pas pu être enregistré."
+                        );
+                      }
 
                       tournerPage(4);
                     }}

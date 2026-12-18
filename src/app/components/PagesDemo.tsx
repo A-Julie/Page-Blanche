@@ -1,9 +1,10 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
-import { histoires as catalogueHistoires } from "../data/histoires";
+import { useCatalogue } from "../../lib/catalogue/useCatalogue";
+import { useFavoris } from "../../lib/favoris/useFavoris";
 import Entete from './Entete';
 import ExplorerHistoires from "./ExplorerHistoires";
 
@@ -140,20 +141,11 @@ function Carte({ histoire }: { histoire: (typeof histoires)[number] }) {
 export default function PagesDemo({ rubrique }: { rubrique: Rubrique }) {
   const [message, setMessage] = useState("");
 
-  const [favoris, setFavoris] = useState<string[]>([]);
+  // Catalogue lu dans la base (règle d'âge appliquée par la base).
+  const { histoires: catalogueHistoires } = useCatalogue();
 
-useEffect(() => {
-  const favorisEnregistres = localStorage.getItem("page-blanche-favoris");
-
-  if (favorisEnregistres) {
-    try {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- Restauration des favoris sauvegardés dans localStorage.
-      setFavoris(JSON.parse(favorisEnregistres));
-    } catch {
-      setFavoris([]);
-    }
-  }
-}, []);
+  // Favoris lus dans la base (identifiants d'histoires).
+  const { favoris } = useFavoris();
 
   const titres: Record<Rubrique, string> = {
     explorer: "Explorer les histoires",
@@ -232,11 +224,11 @@ useEffect(() => {
           <p>Les histoires que tu souhaites garder près de toi.</p>
 
           {catalogueHistoires.filter((histoire) =>
-            favoris.includes(histoire.titre)
+            favoris.includes(histoire.id)
           ).length > 0 ? (
             <div className="demo-grille-histoires">
               {catalogueHistoires
-                .filter((histoire) => favoris.includes(histoire.titre))
+                .filter((histoire) => favoris.includes(histoire.id))
                 .map((histoire) => (
                   <Carte key={histoire.titre} histoire={histoire} />
                 ))}

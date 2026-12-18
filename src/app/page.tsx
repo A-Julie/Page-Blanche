@@ -5,8 +5,11 @@ import Link from 'next/link';
 
 import IntroductionLivre from './components/IntroductionLivre';
 import Entete from './components/Entete';
-import { histoires } from './data/histoires';
+import type { Histoire } from './data/histoires';
 import { calculerRecommandation } from './data/recommandation';
+import { supabase } from '../lib/supabase/client';
+import { chargerPreferences } from '../lib/preferences/actions';
+import { chargerCatalogue } from '../lib/catalogue/actions';
 
 /* =====================================================
    LOGO PAGE BLANCHE
@@ -48,7 +51,7 @@ function LogoPageBlanche() {
 function CarteHistoire({
   histoire,
 }: {
-  histoire: (typeof histoires)[number];
+  histoire: Histoire;
 }) {
   return (
     <article className="plateforme-carte">
@@ -103,7 +106,7 @@ function BanderoleHistoires({
 }: {
   titre: string;
   description?: string;
-  histoiresAffichees: typeof histoires;
+  histoiresAffichees: Histoire[];
   id?: string;
   ambiance: string;
 }) {
@@ -146,26 +149,27 @@ function BanderoleHistoires({
 export default function PageAccueil() {
 
     const [histoiresRecommandees, setHistoiresRecommandees] =
-    useState<typeof histoires>([]);
+    useState<Histoire[]>([]);
     useEffect(() => {
-      function chargerRecommandations() {
+      async function chargerRecommandations() {
         try {
-          const reponsesSauvegardees = window.localStorage.getItem(
-            'page-blanche-reponses-decouverte'
-          );
+          // Source de vérité : la base (si l'utilisateur est connecté).
+          const [preferences, catalogue] = await Promise.all([
+            chargerPreferences(),
+            chargerCatalogue(),
+          ]);
 
-          if (!reponsesSauvegardees) {
+          if (!preferences) {
             setHistoiresRecommandees([]);
             return;
           }
 
-          const reponses = JSON.parse(reponsesSauvegardees);
-
           // Vérifier qu'au moins une réponse existe réellement.
-          const aDesReponses = Object.values(reponses).some((valeur) =>
-            Array.isArray(valeur)
-              ? valeur.length > 0
-              : typeof valeur === 'string' && valeur.trim().length > 0
+          const aDesReponses = Object.values(preferences.reponses).some(
+            (valeur) =>
+              Array.isArray(valeur)
+                ? valeur.length > 0
+                : valeur.trim().length > 0
           );
 
           if (!aDesReponses) {
@@ -173,7 +177,10 @@ export default function PageAccueil() {
             return;
           }
 
-          const resultat = calculerRecommandation(reponses);
+          const resultat = calculerRecommandation(
+            preferences.reponses,
+            catalogue.histoires
+          );
 
           setHistoiresRecommandees(resultat.histoires);
         } catch (erreur) {
@@ -187,7 +194,7 @@ export default function PageAccueil() {
       }
 
       // Chargement initial
-      chargerRecommandations();
+      void chargerRecommandations();
 
       // Mise à jour après le questionnaire
       window.addEventListener(
@@ -195,8 +202,16 @@ export default function PageAccueil() {
         chargerRecommandations
       );
 
-      // Mise à jour si les données changent dans un autre onglet
-      window.addEventListener('storage', chargerRecommandations);
+      // Mise à jour à chaque connexion / déconnexion
+      // setTimeout : Supabase déconseille d'appeler ses propres fonctions
+      // directement dans ce rappel (risque de blocage).
+      const { data: abonnement } = supabase.auth.onAuthStateChange(
+        () => {
+          window.setTimeout(() => {
+            void chargerRecommandations();
+          }, 0);
+        }
+      );
 
       return () => {
         window.removeEventListener(
@@ -204,7 +219,7 @@ export default function PageAccueil() {
           chargerRecommandations
         );
 
-        window.removeEventListener('storage', chargerRecommandations);
+        abonnement.subscription.unsubscribe();
       };
     }, []);
 

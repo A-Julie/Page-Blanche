@@ -20,7 +20,8 @@ export type NiveauLangage = "familier" | "courant" | "soutenu";
 
 export type StatutHistoire = "À découvrir" | "Nouveau" | "Populaire";
 
-export type Histoire = {
+/** Les champs d'une histoire, tels qu'écrits dans le catalogue. */
+export type HistoireDonnees = {
   titre: string;
   /** Texte affiché sur la vignette, ex. « Romance · Contemporain » */
   genre: string;
@@ -40,7 +41,20 @@ export type Histoire = {
   statut: StatutHistoire;
 };
 
-export const histoires: Histoire[] = [
+/**
+ * Une histoire telle que l'application la manipule : les données du
+ * catalogue + les identifiants venant de la base (id, slug).
+ */
+export type Histoire = HistoireDonnees & {
+  id: string;
+  slug: string;
+};
+
+/**
+ * Source du fichier seed.sql (le catalogue vit maintenant dans la base).
+ * L'application ne lit plus cette liste directement.
+ */
+export const histoires: HistoireDonnees[] = [
   /* ---------------------- ROMANCE ---------------------- */
   {
     titre: "Les étoiles de minuit",

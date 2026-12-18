@@ -1,0 +1,452 @@
+diff --git a/src/app/components/ExplorerHistoires.tsx b/src/app/components/ExplorerHistoires.tsx
+index 73fe7d0..fe9c919 100644
+--- a/src/app/components/ExplorerHistoires.tsx
++++ b/src/app/components/ExplorerHistoires.tsx
+@@ -1,7 +1,8 @@
+ 
+ "use client";
+ import { useEffect, useMemo, useState } from "react";
+-import { histoires, type Categorie } from "../data/histoires";
++import type { Categorie, Histoire } from "../data/histoires";
++import { useCatalogue } from "../../lib/catalogue/useCatalogue";
+ import ParcoursHistoire from "./ParcoursHistoire";
+ 
+ const categories: {
+@@ -48,7 +49,7 @@ function CarteHistoire({
+   onBasculerFavori,
+   onOuvrir,
+ }: {
+-  histoire: (typeof histoires)[number];
++  histoire: Histoire;
+   estFavori: boolean;
+   onBasculerFavori: (titre: string) => void;
+   onOuvrir: () => void;
+@@ -125,6 +126,9 @@ function CarteHistoire({
+ }
+ 
+ export default function ExplorerHistoires() {
++  // Le catalogue vient de la base : la règle d'âge est déjà appliquée.
++  const { histoires, chargement, erreur } = useCatalogue();
++
+   const [categorieActive, setCategorieActive] =
+     useState<Categorie | null>(null);
+ 
+@@ -136,7 +140,7 @@ export default function ExplorerHistoires() {
+   const [favoris, setFavoris] = useState<string[]>([]);
+ 
+   const [histoireSelectionnee, setHistoireSelectionnee] =
+-  useState<(typeof histoires)[number] | null>(null);
++  useState<Histoire | null>(null);
+ 
+ useEffect(() => {
+   const favorisEnregistres = localStorage.getItem("page-blanche-favoris");
+@@ -180,7 +184,7 @@ function basculerFavori(titre: string) {
+           .flatMap((histoire) => histoire.sousCategories)
+       )
+     );
+-  }, [categorieActive]);
++  }, [histoires, categorieActive]);
+ 
+   const histoiresAffichees = useMemo(() => {
+     return histoires.filter((histoire) => {
+@@ -210,7 +214,7 @@ function basculerFavori(titre: string) {
+         correspondRecherche
+       );
+     });
+-  }, [categorieActive, sousCategorieActive, recherche]);
++  }, [histoires, categorieActive, sousCategorieActive, recherche]);
+ 
+   function ouvrirCategorie(categorie: Categorie) {
+     setCategorieActive(categorie);
+@@ -222,6 +226,25 @@ function basculerFavori(titre: string) {
+     setSousCategorieActive("Toutes");
+   }
+ 
++if (chargement) {
++  return (
++    <section className="explorer-histoires">
++      <p>Chargement des histoires…</p>
++    </section>
++  );
++}
++
++if (erreur) {
++  return (
++    <section className="explorer-histoires">
++      <p>
++        Impossible de charger les histoires pour le moment. Réessaie dans
++        un instant.
++      </p>
++    </section>
++  );
++}
++
+ return (
+   <>
+     <section className="explorer-histoires">
+diff --git a/src/app/components/PagesDemo.tsx b/src/app/components/PagesDemo.tsx
+index 8ac19cc..e30d621 100644
+--- a/src/app/components/PagesDemo.tsx
++++ b/src/app/components/PagesDemo.tsx
+@@ -3,7 +3,7 @@
+ 
+ import { useEffect, useState } from "react";
+ import Link from "next/link";
+-import { histoires as catalogueHistoires } from "../data/histoires";
++import { useCatalogue } from "../../lib/catalogue/useCatalogue";
+ import Entete from './Entete';
+ import ExplorerHistoires from "./ExplorerHistoires";
+ 
+@@ -140,6 +140,9 @@ function Carte({ histoire }: { histoire: (typeof histoires)[number] }) {
+ export default function PagesDemo({ rubrique }: { rubrique: Rubrique }) {
+   const [message, setMessage] = useState("");
+ 
++  // Catalogue lu dans la base (règle d'âge appliquée par la base).
++  const { histoires: catalogueHistoires } = useCatalogue();
++
+   const [favoris, setFavoris] = useState<string[]>([]);
+ 
+ useEffect(() => {
+diff --git a/src/app/components/RecommandationPersonnalisee.tsx b/src/app/components/RecommandationPersonnalisee.tsx
+index 316eefc..9d4c56f 100644
+--- a/src/app/components/RecommandationPersonnalisee.tsx
++++ b/src/app/components/RecommandationPersonnalisee.tsx
+@@ -2,6 +2,7 @@
+ 
+ import { useMemo } from 'react';
+ import { calculerRecommandation } from '../data/recommandation';
++import { useCatalogue } from '../../lib/catalogue/useCatalogue';
+ import type { ReponsesDecouverte } from '../data/recommandation';
+ import type { Categorie, NiveauLangage } from '../data/histoires';
+ 
+@@ -38,9 +39,11 @@ export default function RecommandationPersonnalisee({
+   reponses,
+   onContinuer
+ }: RecommandationPersonnaliseeProps) {
++  const { histoires: catalogue } = useCatalogue();
++
+   const { profil, histoires } = useMemo(
+-    () => calculerRecommandation(reponses),
+-    [reponses]
++    () => calculerRecommandation(reponses, catalogue),
++    [reponses, catalogue]
+   );
+ 
+   let introduction: string;
+diff --git a/src/app/data/histoires.ts b/src/app/data/histoires.ts
+index 79b4344..4443565 100644
+--- a/src/app/data/histoires.ts
++++ b/src/app/data/histoires.ts
+@@ -20,7 +20,8 @@ export type NiveauLangage = "familier" | "courant" | "soutenu";
+ 
+ export type StatutHistoire = "À découvrir" | "Nouveau" | "Populaire";
+ 
+-export type Histoire = {
++/** Les champs d'une histoire, tels qu'écrits dans le catalogue. */
++export type HistoireDonnees = {
+   titre: string;
+   /** Texte affiché sur la vignette, ex. « Romance · Contemporain » */
+   genre: string;
+@@ -40,7 +41,20 @@ export type Histoire = {
+   statut: StatutHistoire;
+ };
+ 
+-export const histoires: Histoire[] = [
++/**
++ * Une histoire telle que l'application la manipule : les données du
++ * catalogue + les identifiants venant de la base (id, slug).
++ */
++export type Histoire = HistoireDonnees & {
++  id: string;
++  slug: string;
++};
++
++/**
++ * Source du fichier seed.sql (le catalogue vit maintenant dans la base).
++ * L'application ne lit plus cette liste directement.
++ */
++export const histoires: HistoireDonnees[] = [
+   /* ---------------------- ROMANCE ---------------------- */
+   {
+     titre: "Les étoiles de minuit",
+diff --git a/src/app/data/recommandation.ts b/src/app/data/recommandation.ts
+index b371711..30fe723 100644
+--- a/src/app/data/recommandation.ts
++++ b/src/app/data/recommandation.ts
+@@ -9,7 +9,6 @@
+    À terme, le back-end pourra la remplacer ou la réutiliser.
+ ===================================================== */
+ 
+-import { histoires } from './histoires';
+ import type { Categorie, Histoire, NiveauLangage } from './histoires';
+ 
+ export type ReponsesDecouverte = Record<string, string | string[]>;
+@@ -117,8 +116,11 @@ function niveauxDepuisReponses(
+   return niveaux;
+ }
+ 
+-function categorieDeSousCategorie(sousCategorie: string): Categorie | null {
+-  const histoire = histoires.find((h) =>
++function categorieDeSousCategorie(
++  catalogue: Histoire[],
++  sousCategorie: string
++): Categorie | null {
++  const histoire = catalogue.find((h) =>
+     h.sousCategories.includes(sousCategorie)
+   );
+ 
+@@ -131,6 +133,10 @@ function categorieDeSousCategorie(sousCategorie: string): Categorie | null {
+ 
+ export function calculerRecommandation(
+   reponses: ReponsesDecouverte,
++  // Le catalogue visible par l'utilisateur (déjà filtré par la base :
++  // publication + âge). On ne recommande donc jamais une histoire
++  // qu'il n'a pas le droit de voir.
++  catalogue: Histoire[],
+   nombre = 6
+ ): Recommandation {
+   const scores: Record<Categorie, number> = {
+@@ -179,7 +185,7 @@ export function calculerRecommandation(
+   const sousCategories = enTableau(reponses.souscategories);
+ 
+   sousCategories.forEach((sousCategorie) => {
+-    const categorie = categorieDeSousCategorie(sousCategorie);
++    const categorie = categorieDeSousCategorie(catalogue, sousCategorie);
+     if (categorie) scores[categorie] += 1;
+   });
+ 
+@@ -213,7 +219,7 @@ export function calculerRecommandation(
+ 
+   /* ----- Score de chaque histoire ----- */
+ 
+-  const classementHistoires = histoires
++  const classementHistoires = catalogue
+     .map((histoire, index) => {
+       let score = scores[histoire.categorie];
+ 
+diff --git a/src/app/page.tsx b/src/app/page.tsx
+index bce58b1..8858ffd 100644
+--- a/src/app/page.tsx
++++ b/src/app/page.tsx
+@@ -5,10 +5,11 @@ import Link from 'next/link';
+ 
+ import IntroductionLivre from './components/IntroductionLivre';
+ import Entete from './components/Entete';
+-import { histoires } from './data/histoires';
++import type { Histoire } from './data/histoires';
+ import { calculerRecommandation } from './data/recommandation';
+ import { supabase } from '../lib/supabase/client';
+ import { chargerPreferences } from '../lib/preferences/actions';
++import { chargerCatalogue } from '../lib/catalogue/actions';
+ 
+ /* =====================================================
+    LOGO PAGE BLANCHE
+@@ -50,7 +51,7 @@ function LogoPageBlanche() {
+ function CarteHistoire({
+   histoire,
+ }: {
+-  histoire: (typeof histoires)[number];
++  histoire: Histoire;
+ }) {
+   return (
+     <article className="plateforme-carte">
+@@ -105,7 +106,7 @@ function BanderoleHistoires({
+ }: {
+   titre: string;
+   description?: string;
+-  histoiresAffichees: typeof histoires;
++  histoiresAffichees: Histoire[];
+   id?: string;
+   ambiance: string;
+ }) {
+@@ -148,12 +149,15 @@ function BanderoleHistoires({
+ export default function PageAccueil() {
+ 
+     const [histoiresRecommandees, setHistoiresRecommandees] =
+-    useState<typeof histoires>([]);
++    useState<Histoire[]>([]);
+     useEffect(() => {
+       async function chargerRecommandations() {
+         try {
+           // Source de vérité : la base (si l'utilisateur est connecté).
+-          const preferences = await chargerPreferences();
++          const [preferences, catalogue] = await Promise.all([
++            chargerPreferences(),
++            chargerCatalogue(),
++          ]);
+ 
+           if (!preferences) {
+             setHistoiresRecommandees([]);
+@@ -173,7 +177,10 @@ export default function PageAccueil() {
+             return;
+           }
+ 
+-          const resultat = calculerRecommandation(preferences.reponses);
++          const resultat = calculerRecommandation(
++            preferences.reponses,
++            catalogue.histoires
++          );
+ 
+           setHistoiresRecommandees(resultat.histoires);
+         } catch (erreur) {
+diff --git a/src/lib/catalogue/actions.ts b/src/lib/catalogue/actions.ts
+new file mode 100644
+index 0000000..c97a9a7
+--- /dev/null
++++ b/src/lib/catalogue/actions.ts
+@@ -0,0 +1,102 @@
++import { supabase } from '../supabase/client';
++import type {
++  Categorie,
++  Histoire,
++  NiveauLangage,
++  StatutHistoire,
++} from '../../app/data/histoires';
++
++/* =====================================================
++   CATALOGUE D'HISTOIRES (table story_templates)
++
++   Les règles d'accès (histoire publiée, âge minimum) sont appliquées
++   PAR LA BASE (RLS) : un visiteur ou un mineur ne reçoit simplement
++   pas les histoires qu'il n'a pas le droit de voir.
++   Le front n'a donc aucun filtre d'âge à écrire, et n'en a pas besoin.
++===================================================== */
++
++const CATEGORIES: Categorie[] = [
++  'Romance',
++  'Fantasy',
++  'Mystère',
++  'Science-fiction',
++  'Action',
++];
++const NIVEAUX: NiveauLangage[] = ['familier', 'courant', 'soutenu'];
++const BADGES: StatutHistoire[] = ['À découvrir', 'Nouveau', 'Populaire'];
++
++type LigneHistoire = {
++  id: string;
++  slug: string;
++  title: string;
++  tagline: string;
++  genre_label: string;
++  plot: string;
++  category: string;
++  subcategories: string[];
++  keywords: string[];
++  language_levels: string[];
++  min_characters: number;
++  max_characters: number;
++  cover_key: string | null;
++  symbol: string | null;
++  badge: string;
++};
++
++// On ne demande que ce que l'interface affiche (minimisation des données).
++const COLONNES =
++  'id, slug, title, tagline, genre_label, plot, category, subcategories, ' +
++  'keywords, language_levels, min_characters, max_characters, cover_key, ' +
++  'symbol, badge';
++
++function versHistoire(ligne: LigneHistoire): Histoire | null {
++  // Si la base contenait une valeur inattendue, on ignore la ligne
++  // plutôt que de faire planter l'affichage.
++  if (!CATEGORIES.includes(ligne.category as Categorie)) return null;
++  if (!BADGES.includes(ligne.badge as StatutHistoire)) return null;
++
++  return {
++    id: ligne.id,
++    slug: ligne.slug,
++    titre: ligne.title,
++    description: ligne.tagline,
++    genre: ligne.genre_label,
++    plot: ligne.plot,
++    categorie: ligne.category as Categorie,
++    sousCategories: ligne.subcategories,
++    motsCles: ligne.keywords,
++    niveauxLangage: ligne.language_levels.filter((niveau): niveau is NiveauLangage =>
++      NIVEAUX.includes(niveau as NiveauLangage)
++    ),
++    personnagesMin: ligne.min_characters,
++    personnagesMax: ligne.max_characters,
++    couverture: ligne.cover_key ?? '',
++    symbole: ligne.symbol ?? '',
++    statut: ligne.badge as StatutHistoire,
++  };
++}
++
++export type ResultatCatalogue = {
++  ok: boolean;
++  histoires: Histoire[];
++};
++
++export async function chargerCatalogue(): Promise<ResultatCatalogue> {
++  const { data, error } = await supabase
++    .from('story_templates')
++    .select(COLONNES)
++    .order('position', { ascending: true })
++    .order('slug', { ascending: true })
++    .returns<LigneHistoire[]>();
++
++  if (error) {
++    console.error('Chargement du catalogue impossible :', error.message);
++    return { ok: false, histoires: [] };
++  }
++
++  const histoires = data
++    .map(versHistoire)
++    .filter((histoire): histoire is Histoire => histoire !== null);
++
++  return { ok: true, histoires };
++}
+diff --git a/src/lib/catalogue/useCatalogue.ts b/src/lib/catalogue/useCatalogue.ts
+new file mode 100644
+index 0000000..63a0d45
+--- /dev/null
++++ b/src/lib/catalogue/useCatalogue.ts
+@@ -0,0 +1,47 @@
++'use client';
++
++import { useEffect, useState } from 'react';
++import { supabase } from '../supabase/client';
++import { chargerCatalogue } from './actions';
++import type { Histoire } from '../../app/data/histoires';
++
++/**
++ * Charge le catalogue depuis la base.
++ * Il est rechargé à chaque connexion / déconnexion, car ce que l'on
++ * a le droit de voir dépend de l'utilisateur (règle d'âge).
++ */
++export function useCatalogue() {
++  const [histoires, setHistoires] = useState<Histoire[]>([]);
++  const [chargement, setChargement] = useState(true);
++  const [erreur, setErreur] = useState(false);
++
++  useEffect(() => {
++    let actif = true;
++
++    async function charger() {
++      const resultat = await chargerCatalogue();
++
++      if (!actif) return;
++
++      setHistoires(resultat.histoires);
++      setErreur(!resultat.ok);
++      setChargement(false);
++    }
++
++    void charger();
++
++    // setTimeout : on n'appelle pas Supabase directement dans ce rappel.
++    const { data } = supabase.auth.onAuthStateChange(() => {
++      window.setTimeout(() => {
++        void charger();
++      }, 0);
++    });
++
++    return () => {
++      actif = false;
++      data.subscription.unsubscribe();
++    };
++  }, []);
++
++  return { histoires, chargement, erreur };
++}

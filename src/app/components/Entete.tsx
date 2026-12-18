@@ -1,26 +1,33 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { deconnecter } from '../../lib/auth/actions';
 
 type EnteteProps = {
   actif?: "communaute" | "profil" | "espace";
 };
 
 export default function Entete({ actif }: EnteteProps) {
-  const deconnexion = () => {
+  const router = useRouter();
+
+  const deconnexion = async () => {
+    // Ferme réellement la session Supabase avant de quitter la page.
+    await deconnecter();
+
     try {
       window.sessionStorage.removeItem('page-blanche-introduction-vue');
     } catch {
       // La redirection reste possible sans sessionStorage.
     }
 
-    window.location.href = '/authentification?mode=connexion';
+    router.push('/authentification?mode=connexion');
   };
 
   return (
     <header className="entete-page-blanche">
       {/* Logo */}
-      <a
+      <Link
         href="/"
         className="logo-page-blanche"
         aria-label="Page Blanche - Accueil"
@@ -47,7 +54,7 @@ export default function Entete({ actif }: EnteteProps) {
         </svg>
 
         <span>PAGE BLANCHE</span>
-      </a>
+      </Link>
 
       {/* Ressources du joueur */}
       <div className="entete-ressources">

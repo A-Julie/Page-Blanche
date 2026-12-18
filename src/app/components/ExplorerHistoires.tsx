@@ -1,7 +1,10 @@
 
 "use client";
-import { useEffect, useMemo, useState } from "react";
-import { histoires, type Categorie } from "../data/histoires";
+import { useMemo, useState } from "react";
+import type { Categorie, Histoire } from "../data/histoires";
+import { useCatalogue } from "../../lib/catalogue/useCatalogue";
+import { useFavoris } from "../../lib/favoris/useFavoris";
+import { useRouter } from "next/navigation";
 import ParcoursHistoire from "./ParcoursHistoire";
 
 const categories: {
@@ -48,9 +51,9 @@ function CarteHistoire({
   onBasculerFavori,
   onOuvrir,
 }: {
-  histoire: (typeof histoires)[number];
+  histoire: Histoire;
   estFavori: boolean;
-  onBasculerFavori: (titre: string) => void;
+  onBasculerFavori: (histoire: Histoire) => void;
   onOuvrir: () => void;
 }) {
   return (
@@ -96,7 +99,7 @@ function CarteHistoire({
           <button
             type="button"
             className={`plateforme-bouton-favori ${estFavori ? "actif" : ""}`}
-            onClick={() => onBasculerFavori(histoire.titre)}
+            onClick={() => onBasculerFavori(histoire)}
             aria-label={
               estFavori
                 ? `Retirer ${histoire.titre} des favoris`
@@ -125,6 +128,9 @@ function CarteHistoire({
 }
 
 export default function ExplorerHistoires() {
+  // Le catalogue vient de la base : la règle d'âge est déjà appliquée.
+  const { histoires, chargement, erreur } = useCatalogue();
+
   const [categorieActive, setCategorieActive] =
     useState<Categorie | null>(null);
 
@@ -133,34 +139,20 @@ export default function ExplorerHistoires() {
 
   const [recherche, setRecherche] = useState("");
 
-  const [favoris, setFavoris] = useState<string[]>([]);
+  const { estFavori, basculer } = useFavoris();
+  const router = useRouter();
 
   const [histoireSelectionnee, setHistoireSelectionnee] =
-  useState<(typeof histoires)[number] | null>(null);
+    useState<Histoire | null>(null);
 
-useEffect(() => {
-  const favorisEnregistres = localStorage.getItem("page-blanche-favoris");
+  async function basculerFavori(histoire: Histoire) {
+    const resultat = await basculer(histoire.id);
 
-  if (favorisEnregistres) {
-    try {
-      setFavoris(JSON.parse(favorisEnregistres));
-    } catch {
-      setFavoris([]);
+    // Pas de compte, pas de favoris : on propose de se connecter.
+    if (resultat === "connexion-requise") {
+      router.push("/authentification?mode=connexion");
     }
   }
-}, []);
-
-function basculerFavori(titre: string) {
-  const nouveauxFavoris = favoris.includes(titre)
-    ? favoris.filter((favori) => favori !== titre)
-    : [...favoris, titre];
-
-  setFavoris(nouveauxFavoris);
-  localStorage.setItem(
-    "page-blanche-favoris",
-    JSON.stringify(nouveauxFavoris)
-  );
-}
 
   const sousCategories = useMemo(() => {
     if (!categorieActive) return [];
@@ -172,7 +164,7 @@ function basculerFavori(titre: string) {
           .flatMap((histoire) => histoire.sousCategories)
       )
     );
-  }, [categorieActive]);
+  }, [histoires, categorieActive]);
 
   const histoiresAffichees = useMemo(() => {
     return histoires.filter((histoire) => {
@@ -202,7 +194,7 @@ function basculerFavori(titre: string) {
         correspondRecherche
       );
     });
-  }, [categorieActive, sousCategorieActive, recherche]);
+  }, [histoires, categorieActive, sousCategorieActive, recherche]);
 
   function ouvrirCategorie(categorie: Categorie) {
     setCategorieActive(categorie);
@@ -213,6 +205,25 @@ function basculerFavori(titre: string) {
     setCategorieActive(null);
     setSousCategorieActive("Toutes");
   }
+
+if (chargement) {
+  return (
+    <section className="explorer-histoires">
+      <p>Chargement des histoires…</p>
+    </section>
+  );
+}
+
+if (erreur) {
+  return (
+    <section className="explorer-histoires">
+      <p>
+        Impossible de charger les histoires pour le moment. Réessaie dans
+        un instant.
+      </p>
+    </section>
+  );
+}
 
 return (
   <>
@@ -291,7 +302,7 @@ return (
                    <CarteHistoire
                       key={histoire.titre}
                       histoire={histoire}
-                      estFavori={favoris.includes(histoire.titre)}
+                      estFavori={estFavori(histoire.id)}
                       onBasculerFavori={basculerFavori}
                       onOuvrir={() => setHistoireSelectionnee(histoire)}
                     />
@@ -376,7 +387,7 @@ return (
                 <CarteHistoire
                   key={histoire.titre}
                   histoire={histoire}
-                  estFavori={favoris.includes(histoire.titre)}
+                  estFavori={estFavori(histoire.id)}
                   onBasculerFavori={basculerFavori}
                   onOuvrir={() => setHistoireSelectionnee(histoire)}
                 />
@@ -393,10 +404,8 @@ return (
     {histoireSelectionnee && (
       <ParcoursHistoire
         histoire={histoireSelectionnee}
-        estFavori={favoris.includes(histoireSelectionnee.titre)}
-        onBasculerFavori={() =>
-          basculerFavori(histoireSelectionnee.titre)
-        }
+        estFavori={estFavori(histoireSelectionnee.id)}
+        onBasculerFavori={() => basculerFavori(histoireSelectionnee)}
         auFermeture={() => setHistoireSelectionnee(null)}
       />
     )}

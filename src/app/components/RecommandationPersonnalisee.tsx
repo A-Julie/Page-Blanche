@@ -2,6 +2,7 @@
 
 import { useMemo } from 'react';
 import { calculerRecommandation } from '../data/recommandation';
+import { useCatalogue } from '../../lib/catalogue/useCatalogue';
 import type { ReponsesDecouverte } from '../data/recommandation';
 import type { Categorie, NiveauLangage } from '../data/histoires';
 
@@ -38,9 +39,11 @@ export default function RecommandationPersonnalisee({
   reponses,
   onContinuer
 }: RecommandationPersonnaliseeProps) {
+  const { histoires: catalogue } = useCatalogue();
+
   const { profil, histoires } = useMemo(
-    () => calculerRecommandation(reponses),
-    [reponses]
+    () => calculerRecommandation(reponses, catalogue),
+    [reponses, catalogue]
   );
 
   let introduction: string;

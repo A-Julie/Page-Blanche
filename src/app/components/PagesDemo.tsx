@@ -1,8 +1,10 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
-import { histoires as catalogueHistoires } from "../data/histoires";
+import { useState } from "react";
+import Link from "next/link";
+import { useCatalogue } from "../../lib/catalogue/useCatalogue";
+import { useFavoris } from "../../lib/favoris/useFavoris";
 import Entete from './Entete';
 import ExplorerHistoires from "./ExplorerHistoires";
 
@@ -84,7 +86,7 @@ const navigation = [
 
 function Logo() {
   return (
-    <a href="/" className="logo">
+    <Link href="/" className="logo">
       <svg
         className="logo-livre"
         viewBox="0 0 64 52"
@@ -105,7 +107,7 @@ function Logo() {
         />
       </svg>
       <span>PAGE BLANCHE</span>
-    </a>
+    </Link>
   );
 }
 
@@ -137,23 +139,13 @@ function Carte({ histoire }: { histoire: (typeof histoires)[number] }) {
 }
 
 export default function PagesDemo({ rubrique }: { rubrique: Rubrique }) {
-  const [recherche, setRecherche] = useState("");
-  const [genre, setGenre] = useState("Tous");
   const [message, setMessage] = useState("");
 
-  const [favoris, setFavoris] = useState<string[]>([]);
+  // Catalogue lu dans la base (règle d'âge appliquée par la base).
+  const { histoires: catalogueHistoires } = useCatalogue();
 
-useEffect(() => {
-  const favorisEnregistres = localStorage.getItem("page-blanche-favoris");
-
-  if (favorisEnregistres) {
-    try {
-      setFavoris(JSON.parse(favorisEnregistres));
-    } catch {
-      setFavoris([]);
-    }
-  }
-}, []);
+  // Favoris lus dans la base (identifiants d'histoires).
+  const { favoris } = useFavoris();
 
   const titres: Record<Rubrique, string> = {
     explorer: "Explorer les histoires",
@@ -173,22 +165,12 @@ useEffect(() => {
     parametres: "Personnalisez votre expérience Page Blanche.",
   };
 
-  const liste = histoires.filter((h) => {
-    const correspondRecherche =
-      h.titre.toLowerCase().includes(recherche.toLowerCase()) ||
-      h.genre.toLowerCase().includes(recherche.toLowerCase());
-
-    const correspondGenre = genre === "Tous" || h.genre === genre;
-
-    return correspondRecherche && correspondGenre;
-  });
-
   return (
     <main className="page-accueil plateforme-accueil plateforme-page-demo">
       <aside className="barre-laterale">
-        <a href="/" className="symbole-lateral" title="Page Blanche">
+        <Link href="/" className="symbole-lateral" title="Page Blanche">
           <span>✧</span>
-        </a>
+        </Link>
 
         <nav className="liens-lateraux">
           {navigation.map((item) => (
@@ -242,11 +224,11 @@ useEffect(() => {
           <p>Les histoires que tu souhaites garder près de toi.</p>
 
           {catalogueHistoires.filter((histoire) =>
-            favoris.includes(histoire.titre)
+            favoris.includes(histoire.id)
           ).length > 0 ? (
             <div className="demo-grille-histoires">
               {catalogueHistoires
-                .filter((histoire) => favoris.includes(histoire.titre))
+                .filter((histoire) => favoris.includes(histoire.id))
                 .map((histoire) => (
                   <Carte key={histoire.titre} histoire={histoire} />
                 ))}
@@ -268,7 +250,7 @@ useEffect(() => {
 
           <article className="demo-carte-vide">
             <span>◷</span>
-            <h3>Ton prochain chapitre t'attend</h3>
+            <h3>Ton prochain chapitre t&apos;attend</h3>
             <p>
               Les histoires que tu commenceras à lire seront réunies ici.
             </p>

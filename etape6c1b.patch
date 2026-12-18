@@ -1,0 +1,123 @@
+diff --git a/src/app/components/QuestionnaireDecouverte.tsx b/src/app/components/QuestionnaireDecouverte.tsx
+index 24bcafa..4145277 100644
+--- a/src/app/components/QuestionnaireDecouverte.tsx
++++ b/src/app/components/QuestionnaireDecouverte.tsx
+@@ -1,7 +1,8 @@
+ 'use client';
+ 
+-import { useState } from 'react';
++import { useMemo, useState } from 'react';
+ import type { CSSProperties } from 'react';
++import { useCatalogue } from '../../lib/catalogue/useCatalogue';
+ 
+ type Reponses = Record<string, string | string[]>;
+ 
+@@ -237,8 +238,40 @@ export default function QuestionnaireDecouverte({
+   const [etape, setEtape] = useState(0);
+   const [reponses, setReponses] = useState<Reponses>({});
+ 
+-  const question = questions[etape];
+-  const progression = ((etape + 1) / questions.length) * 100;
++  // On ne propose que des univers pour lesquels il existe au moins une
++  // histoire VISIBLE par cette personne. Le catalogue venant de la base
++  // (règle d'âge appliquée), un mineur ne voit pas « Horreur »,
++  // « Dark romance » ou « Dark fantasy ». Aucune liste d'âge à maintenir
++  // ici : si une histoire 16+ est ajoutée, la règle suit toute seule.
++  const { histoires: catalogue, chargement } = useCatalogue();
++
++  const sousCategoriesDisponibles = useMemo(
++    () => new Set(catalogue.flatMap((histoire) => histoire.sousCategories)),
++    [catalogue]
++  );
++
++  const questionsAffichees = useMemo(
++    () =>
++      questions.map((q) =>
++        q.id !== 'souscategories'
++          ? q
++          : {
++              ...q,
++              groupes: q.groupes
++                .map((groupe) => ({
++                  ...groupe,
++                  options: groupe.options.filter((option) =>
++                    sousCategoriesDisponibles.has(option)
++                  )
++                }))
++                .filter((groupe) => groupe.options.length > 0)
++            }
++      ),
++    [sousCategoriesDisponibles]
++  );
++
++  const question = questionsAffichees[etape];
++  const progression = ((etape + 1) / questionsAffichees.length) * 100;
+ 
+   function aRepondu(id: string) {
+     const reponse = reponses[id];
+@@ -268,21 +301,31 @@ export default function QuestionnaireDecouverte({
+   }
+ 
+   function continuer() {
+-    if (etape < questions.length - 1) {
++    if (etape < questionsAffichees.length - 1) {
+       setEtape((ancienne) => ancienne + 1);
+       return;
+     }
+ 
++    // Par prudence, on retire des réponses tout univers non proposé.
++    const reponsesFinales: Reponses = { ...reponses };
++    const univers = reponsesFinales.souscategories;
++
++    if (Array.isArray(univers)) {
++      reponsesFinales.souscategories = univers.filter((option) =>
++        sousCategoriesDisponibles.has(option)
++      );
++    }
++
+     try {
+       window.sessionStorage.setItem(
+         'page-blanche-decouverte',
+-        JSON.stringify(reponses)
++        JSON.stringify(reponsesFinales)
+       );
+     } catch {
+       // Les réponses ne seront pas conservées, mais le parcours continue.
+     }
+ 
+-    onTermine(reponses);
++    onTermine(reponsesFinales);
+   }
+ 
+   function revenir() {
+@@ -294,7 +337,7 @@ export default function QuestionnaireDecouverte({
+   const reponseActuelle = reponses[question.id];
+ 
+   const afficherAccroche =
+-    etape === 0 || aRepondu(questions[etape - 1].id);
++    etape === 0 || aRepondu(questionsAffichees[etape - 1].id);
+ 
+   let indiceOption = 0;
+ 
+@@ -324,6 +367,12 @@ export default function QuestionnaireDecouverte({
+       </div>
+ 
+       <div className="questionnaire-corps" key={`corps-${question.id}`}>
++        {question.id === 'souscategories' && chargement && (
++          <p className="questionnaire-description">
++            Chargement des univers…
++          </p>
++        )}
++
+         {question.groupes.map((groupe, indexGroupe) => (
+           <div
+             className="questionnaire-groupe"
+@@ -383,7 +432,7 @@ export default function QuestionnaireDecouverte({
+           onClick={continuer}
+           disabled={!aRepondu(question.id)}
+         >
+-          {etape === questions.length - 1 ? 'Terminer' : 'Continuer'}
++          {etape === questionsAffichees.length - 1 ? 'Terminer' : 'Continuer'}
+           <span>→</span>
+         </button>
+ 

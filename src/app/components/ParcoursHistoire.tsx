@@ -53,6 +53,7 @@ export default function ParcoursHistoire({
         const donnees = JSON.parse(sauvegarde);
 
         if (Array.isArray(donnees)) {
+          // eslint-disable-next-line react-hooks/set-state-in-effect -- Restauration de la progression sauvegardée dans localStorage.
           setProgressions(donnees);
         }
       }

@@ -9,7 +9,6 @@
    À terme, le back-end pourra la remplacer ou la réutiliser.
 ===================================================== */
 
-import { histoires } from './histoires';
 import type { Categorie, Histoire, NiveauLangage } from './histoires';
 
 export type ReponsesDecouverte = Record<string, string | string[]>;
@@ -117,8 +116,11 @@ function niveauxDepuisReponses(
   return niveaux;
 }
 
-function categorieDeSousCategorie(sousCategorie: string): Categorie | null {
-  const histoire = histoires.find((h) =>
+function categorieDeSousCategorie(
+  catalogue: Histoire[],
+  sousCategorie: string
+): Categorie | null {
+  const histoire = catalogue.find((h) =>
     h.sousCategories.includes(sousCategorie)
   );
 
@@ -131,6 +133,10 @@ function categorieDeSousCategorie(sousCategorie: string): Categorie | null {
 
 export function calculerRecommandation(
   reponses: ReponsesDecouverte,
+  // Le catalogue visible par l'utilisateur (déjà filtré par la base :
+  // publication + âge). On ne recommande donc jamais une histoire
+  // qu'il n'a pas le droit de voir.
+  catalogue: Histoire[],
   nombre = 6
 ): Recommandation {
   const scores: Record<Categorie, number> = {
@@ -179,7 +185,7 @@ export function calculerRecommandation(
   const sousCategories = enTableau(reponses.souscategories);
 
   sousCategories.forEach((sousCategorie) => {
-    const categorie = categorieDeSousCategorie(sousCategorie);
+    const categorie = categorieDeSousCategorie(catalogue, sousCategorie);
     if (categorie) scores[categorie] += 1;
   });
 
@@ -213,7 +219,7 @@ export function calculerRecommandation(
 
   /* ----- Score de chaque histoire ----- */
 
-  const classementHistoires = histoires
+  const classementHistoires = catalogue
     .map((histoire, index) => {
       let score = scores[histoire.categorie];
 

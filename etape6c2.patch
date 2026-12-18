@@ -1,0 +1,335 @@
+diff --git a/src/app/components/ExplorerHistoires.tsx b/src/app/components/ExplorerHistoires.tsx
+index fe9c919..32bfaf2 100644
+--- a/src/app/components/ExplorerHistoires.tsx
++++ b/src/app/components/ExplorerHistoires.tsx
+@@ -1,8 +1,10 @@
+ 
+ "use client";
+-import { useEffect, useMemo, useState } from "react";
++import { useMemo, useState } from "react";
+ import type { Categorie, Histoire } from "../data/histoires";
+ import { useCatalogue } from "../../lib/catalogue/useCatalogue";
++import { useFavoris } from "../../lib/favoris/useFavoris";
++import { useRouter } from "next/navigation";
+ import ParcoursHistoire from "./ParcoursHistoire";
+ 
+ const categories: {
+@@ -51,7 +53,7 @@ function CarteHistoire({
+ }: {
+   histoire: Histoire;
+   estFavori: boolean;
+-  onBasculerFavori: (titre: string) => void;
++  onBasculerFavori: (histoire: Histoire) => void;
+   onOuvrir: () => void;
+ }) {
+   return (
+@@ -97,7 +99,7 @@ function CarteHistoire({
+           <button
+             type="button"
+             className={`plateforme-bouton-favori ${estFavori ? "actif" : ""}`}
+-            onClick={() => onBasculerFavori(histoire.titre)}
++            onClick={() => onBasculerFavori(histoire)}
+             aria-label={
+               estFavori
+                 ? `Retirer ${histoire.titre} des favoris`
+@@ -137,42 +139,20 @@ export default function ExplorerHistoires() {
+ 
+   const [recherche, setRecherche] = useState("");
+ 
+-  const [favoris, setFavoris] = useState<string[]>([]);
++  const { estFavori, basculer } = useFavoris();
++  const router = useRouter();
+ 
+   const [histoireSelectionnee, setHistoireSelectionnee] =
+-  useState<Histoire | null>(null);
+-
+-useEffect(() => {
+-  const favorisEnregistres = localStorage.getItem("page-blanche-favoris");
+-
+-  if (favorisEnregistres) {
+-    try {
+-      const favorisParses: unknown = JSON.parse(favorisEnregistres);
+-
+-      if (
+-        Array.isArray(favorisParses) &&
+-        favorisParses.every((favori) => typeof favori === "string")
+-      ) {
+-        // eslint-disable-next-line react-hooks/set-state-in-effect -- Récupération initiale des favoris depuis le stockage du navigateur.
+-        setFavoris(favorisParses);
+-      }
+-    } catch {
+-      // Le tableau initial reste vide si les données enregistrées sont invalides.
+-    }
+-  }
+-}, []);
++    useState<Histoire | null>(null);
+ 
+-function basculerFavori(titre: string) {
+-  const nouveauxFavoris = favoris.includes(titre)
+-    ? favoris.filter((favori) => favori !== titre)
+-    : [...favoris, titre];
++  async function basculerFavori(histoire: Histoire) {
++    const resultat = await basculer(histoire.id);
+ 
+-  setFavoris(nouveauxFavoris);
+-  localStorage.setItem(
+-    "page-blanche-favoris",
+-    JSON.stringify(nouveauxFavoris)
+-  );
+-}
++    // Pas de compte, pas de favoris : on propose de se connecter.
++    if (resultat === "connexion-requise") {
++      router.push("/authentification?mode=connexion");
++    }
++  }
+ 
+   const sousCategories = useMemo(() => {
+     if (!categorieActive) return [];
+@@ -322,7 +302,7 @@ return (
+                    <CarteHistoire
+                       key={histoire.titre}
+                       histoire={histoire}
+-                      estFavori={favoris.includes(histoire.titre)}
++                      estFavori={estFavori(histoire.id)}
+                       onBasculerFavori={basculerFavori}
+                       onOuvrir={() => setHistoireSelectionnee(histoire)}
+                     />
+@@ -407,7 +387,7 @@ return (
+                 <CarteHistoire
+                   key={histoire.titre}
+                   histoire={histoire}
+-                  estFavori={favoris.includes(histoire.titre)}
++                  estFavori={estFavori(histoire.id)}
+                   onBasculerFavori={basculerFavori}
+                   onOuvrir={() => setHistoireSelectionnee(histoire)}
+                 />
+@@ -424,10 +404,8 @@ return (
+     {histoireSelectionnee && (
+       <ParcoursHistoire
+         histoire={histoireSelectionnee}
+-        estFavori={favoris.includes(histoireSelectionnee.titre)}
+-        onBasculerFavori={() =>
+-          basculerFavori(histoireSelectionnee.titre)
+-        }
++        estFavori={estFavori(histoireSelectionnee.id)}
++        onBasculerFavori={() => basculerFavori(histoireSelectionnee)}
+         auFermeture={() => setHistoireSelectionnee(null)}
+       />
+     )}
+diff --git a/src/app/components/PagesDemo.tsx b/src/app/components/PagesDemo.tsx
+index e30d621..914b2b1 100644
+--- a/src/app/components/PagesDemo.tsx
++++ b/src/app/components/PagesDemo.tsx
+@@ -1,9 +1,10 @@
+ 
+ "use client";
+ 
+-import { useEffect, useState } from "react";
++import { useState } from "react";
+ import Link from "next/link";
+ import { useCatalogue } from "../../lib/catalogue/useCatalogue";
++import { useFavoris } from "../../lib/favoris/useFavoris";
+ import Entete from './Entete';
+ import ExplorerHistoires from "./ExplorerHistoires";
+ 
+@@ -143,20 +144,8 @@ export default function PagesDemo({ rubrique }: { rubrique: Rubrique }) {
+   // Catalogue lu dans la base (règle d'âge appliquée par la base).
+   const { histoires: catalogueHistoires } = useCatalogue();
+ 
+-  const [favoris, setFavoris] = useState<string[]>([]);
+-
+-useEffect(() => {
+-  const favorisEnregistres = localStorage.getItem("page-blanche-favoris");
+-
+-  if (favorisEnregistres) {
+-    try {
+-      // eslint-disable-next-line react-hooks/set-state-in-effect -- Restauration des favoris sauvegardés dans localStorage.
+-      setFavoris(JSON.parse(favorisEnregistres));
+-    } catch {
+-      setFavoris([]);
+-    }
+-  }
+-}, []);
++  // Favoris lus dans la base (identifiants d'histoires).
++  const { favoris } = useFavoris();
+ 
+   const titres: Record<Rubrique, string> = {
+     explorer: "Explorer les histoires",
+@@ -235,11 +224,11 @@ useEffect(() => {
+           <p>Les histoires que tu souhaites garder près de toi.</p>
+ 
+           {catalogueHistoires.filter((histoire) =>
+-            favoris.includes(histoire.titre)
++            favoris.includes(histoire.id)
+           ).length > 0 ? (
+             <div className="demo-grille-histoires">
+               {catalogueHistoires
+-                .filter((histoire) => favoris.includes(histoire.titre))
++                .filter((histoire) => favoris.includes(histoire.id))
+                 .map((histoire) => (
+                   <Carte key={histoire.titre} histoire={histoire} />
+                 ))}
+diff --git a/src/lib/favoris/actions.ts b/src/lib/favoris/actions.ts
+new file mode 100644
+index 0000000..ea2859c
+--- /dev/null
++++ b/src/lib/favoris/actions.ts
+@@ -0,0 +1,65 @@
++import { supabase } from '../supabase/client';
++
++/* =====================================================
++   FAVORIS (table favorites)
++
++   Un favori = un couple (utilisateur, histoire). La base garantit :
++   - qu'on ne voit et ne modifie que SES favoris (RLS) ;
++   - qu'on ne peut pas mettre en favori une histoire qu'on n'a pas
++     le droit de voir (âge, publication) ;
++   - qu'une histoire ne peut pas être ajoutée deux fois (clé primaire).
++===================================================== */
++
++/**
++ * Identifiants des histoires favorites de l'utilisateur connecté.
++ * Renvoie null s'il n'est pas connecté (ou en cas d'erreur).
++ */
++export async function chargerFavoris(): Promise<string[] | null> {
++  const { data: session } = await supabase.auth.getUser();
++  if (!session.user) return null;
++
++  const { data, error } = await supabase
++    .from('favorites')
++    .select('template_id')
++    .returns<{ template_id: string }[]>();
++
++  if (error) {
++    console.error('Chargement des favoris impossible :', error.message);
++    return null;
++  }
++
++  return data.map((ligne) => ligne.template_id);
++}
++
++export async function ajouterFavori(idHistoire: string): Promise<boolean> {
++  const { data: session } = await supabase.auth.getUser();
++  if (!session.user) return false;
++
++  // ignoreDuplicates : « ajouter » une histoire déjà en favori ne
++  // provoque pas d'erreur (la requête ne fait simplement rien).
++  const { error } = await supabase.from('favorites').upsert(
++    { profile_id: session.user.id, template_id: idHistoire },
++    { onConflict: 'profile_id,template_id', ignoreDuplicates: true }
++  );
++
++  if (error) {
++    console.error("Ajout du favori impossible :", error.message);
++    return false;
++  }
++
++  return true;
++}
++
++export async function retirerFavori(idHistoire: string): Promise<boolean> {
++  const { error } = await supabase
++    .from('favorites')
++    .delete()
++    .eq('template_id', idHistoire);
++
++  if (error) {
++    console.error('Suppression du favori impossible :', error.message);
++    return false;
++  }
++
++  return true;
++}
+diff --git a/src/lib/favoris/useFavoris.ts b/src/lib/favoris/useFavoris.ts
+new file mode 100644
+index 0000000..5e8ae3b
+--- /dev/null
++++ b/src/lib/favoris/useFavoris.ts
+@@ -0,0 +1,87 @@
++'use client';
++
++import { useCallback, useEffect, useState } from 'react';
++import { supabase } from '../supabase/client';
++import { ajouterFavori, chargerFavoris, retirerFavori } from './actions';
++
++/** Ce qui s'est passé quand on a cliqué sur le cœur. */
++export type ResultatBascule = 'ok' | 'connexion-requise' | 'erreur';
++
++/**
++ * Favoris de l'utilisateur connecté, lus et écrits dans la base.
++ * Rechargés à chaque connexion / déconnexion.
++ */
++export function useFavoris() {
++  const [favoris, setFavoris] = useState<string[]>([]);
++
++  useEffect(() => {
++    let actif = true;
++
++    async function charger() {
++      const ids = await chargerFavoris();
++
++      if (!actif) return;
++
++      // Non connecté (ou erreur) : aucun favori à afficher.
++      setFavoris(ids ?? []);
++    }
++
++    void charger();
++
++    // setTimeout : on n'appelle pas Supabase directement dans ce rappel.
++    const { data } = supabase.auth.onAuthStateChange(() => {
++      window.setTimeout(() => {
++        void charger();
++      }, 0);
++    });
++
++    return () => {
++      actif = false;
++      data.subscription.unsubscribe();
++    };
++  }, []);
++
++  const estFavori = useCallback(
++    (idHistoire: string) => favoris.includes(idHistoire),
++    [favoris]
++  );
++
++  /**
++   * Ajoute ou retire un favori. L'écran change tout de suite
++   * (« mise à jour optimiste »), puis on revient en arrière
++   * si la base a refusé.
++   */
++  const basculer = useCallback(
++    async (idHistoire: string): Promise<ResultatBascule> => {
++      const { data: session } = await supabase.auth.getUser();
++      if (!session.user) return 'connexion-requise';
++
++      const dejaFavori = favoris.includes(idHistoire);
++
++      setFavoris((anciens) =>
++        dejaFavori
++          ? anciens.filter((id) => id !== idHistoire)
++          : [...anciens, idHistoire]
++      );
++
++      const reussi = dejaFavori
++        ? await retirerFavori(idHistoire)
++        : await ajouterFavori(idHistoire);
++
++      if (!reussi) {
++        // Retour à l'état précédent.
++        setFavoris((anciens) =>
++          dejaFavori
++            ? [...anciens, idHistoire]
++            : anciens.filter((id) => id !== idHistoire)
++        );
++        return 'erreur';
++      }
++
++      return 'ok';
++    },
++    [favoris]
++  );
++
++  return { favoris, estFavori, basculer };
++}
